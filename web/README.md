@@ -12,7 +12,7 @@ ssh pipro2@10.0.91.113 '~/jdbot_ws/jdbot-k1-ros2/web/service.sh status'
 ssh pipro2@10.0.91.113 'tail -n 50 ~/jdbot_ws/jdbot_web.log'
 ```
 
-访问 <http://10.0.91.113:8080/>。服务启动时按仓库的 [快速启动说明](../car-ydlidar-simple.md) 拉起 C++ 差速底盘，等待 `/odom_base` 和 `/cmd_vel` 订阅者就绪。底盘默认使用 `/dev/ttyACM0`，雷达优先使用板载 CP2102 的 `/dev/serial/by-id/` 稳定路径，不存在时沿用驱动配置的 `/dev/ttyUSB0`。可设置 `JDBOT_LIDAR_PORT` 指定雷达串口，或设置 `JDBOT_LIDAR_PARAMS` 指向完整参数文件。启动脚本只在用户缓存目录生成参数副本。若扫描中 USB 断连，待设备重新接入后再次启动任务。
+优先访问 <http://pipro2-spacemitk1xmusepiproboard.local:8080/>，也可使用当前 IPv4 地址 <http://10.0.91.113:8080/>。服务启动时按仓库的 [快速启动说明](../car-ydlidar-simple.md) 拉起 C++ 差速底盘，等待 `/odom_base` 和 `/cmd_vel` 订阅者就绪。底盘默认使用 `/dev/ttyACM0`，雷达优先使用板载 CP2102 的 `/dev/serial/by-id/` 稳定路径，不存在时沿用驱动配置的 `/dev/ttyUSB0`。可设置 `JDBOT_LIDAR_PORT` 指定雷达串口，或设置 `JDBOT_LIDAR_PARAMS` 指向完整参数文件。启动脚本只在用户缓存目录生成参数副本。若扫描中 USB 断连，待设备重新接入后再次启动任务。
 
 1. 确认小车周围安全，在视线范围内操作。按住 ↑、↓ 前进或后退，单按 ←、→ 原地左转或右转，按住前后键配合左右键可沿弧线行驶。也可按住页面按钮。
    - **Q 原地左转，E 原地右转**。专用旋转键优先于方向键，线速度固定为零。松开旋转键后停车，重新按下方向键才继续行驶。
@@ -65,8 +65,10 @@ ros2 launch jdbot_navigation lidar_nav2.launch.py map:="$HOME/jdbot_ws/maps/room
 
 ## 配置与访问范围
 
-- `run.sh` 在 SSH 会话内根据 `SSH_CONNECTION` 选择小车 IPv4 地址和访问电脑的 IPv4 地址。仅允许该电脑及回环来源，校验 Host 和写请求的 Origin。浏览器须使用实际绑定的 IP 和端口，局域网地址绕过代理。如果电脑换 IP，从新地址 SSH 停止再启动。HTTP 无加密或账号登录，只用于可信局域网，勿映射到公网。
-- 在小车的本地终端直接运行时默认监听回环地址。可显式指定 `JDBOT_BIND=10.0.91.113 JDBOT_CLIENT=10.0.91.50 JDBOT_PORT=8080 ./run.sh` 前台运行，按 Ctrl+C 停止。可通过 `JDBOT_WS` 和 `JDBOT_MAPS` 指定工作区及地图目录。
+- 默认监听全部 IPv4 接口的 8080 端口。服务根据连接所用的小车地址和当前子网掩码检查来源，允许同一直接连接子网内的设备及本机回环访问。保留 Host 校验和写请求的同源检查。
+- 换热点后让控制设备和小车接入同一网络，重新打开 <http://pipro2-spacemitk1xmusepiproboard.local:8080/>。无需因 IP 变化重启服务。若热点或设备不支持 mDNS，可在热点的已连接设备列表查看小车 IPv4 地址，使用 `http://小车当前IP:8080/`。若热点启用了客户端隔离，需允许设备间通信。小车重启后仍需重新启动服务。
+- 网页没有登录验证。同一子网内可访问服务的设备都能遥控小车、启动导航和管理地图。仅在可信网络使用，不要向公网映射端口，同一时间由一人操作。
+- 可选用 `JDBOT_BIND=127.0.0.1 ./run.sh` 只允许本机访问，或 `JDBOT_CLIENT=10.0.91.50 ./run.sh` 指定唯一的远端客户端。默认值为 `JDBOT_BIND=0.0.0.0`、`JDBOT_CLIENT=lan` 和 `JDBOT_PORT=8080`。可通过 `JDBOT_WS` 和 `JDBOT_MAPS` 指定工作区及地图目录。
 - 脚本默认 `ROS_DOMAIN_ID=73`、`ROS_LOCALHOST_ONLY=1`，ROS 数据留在车上。若需同机用 ROS CLI 查看话题，先在该终端导出相同变量。HTTP 访问独立于 ROS 发现。请勿同时运行多个遥控程序。
 
 ## 更新与编译

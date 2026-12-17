@@ -1,4 +1,5 @@
 """Run with the built workspace sourced. Fake ros2 launch, no serial hardware."""
+from http.client import HTTPConnection
 import io
 import json
 import os
@@ -64,12 +65,22 @@ def test_web():
             "image: room.pgm\nresolution: 0.05\norigin: [0, 0, 0]\nfree_thresh: 0.25\n")
         (Path(tmp) / "broken.yaml").write_text("image: missing.pgm\n")
         shim.chmod(0o700)
-        env = dict(os.environ, HOME=tmp, JDBOT_BIND="127.0.0.1", JDBOT_CLIENT="127.0.0.1",
+        env = dict(os.environ, HOME=tmp, JDBOT_BIND="127.0.0.1", JDBOT_CLIENT="lan",
                    JDBOT_MAPS=tmp, JDBOT_PORT=port, PATH=tmp + ":" + os.environ["PATH"])
         proc = subprocess.Popen([binary, "--ros-args", "-r", "/cmd_vel:=/web_test/cmd",
                                  "-r", "/odom_base:=/web_test/odom"], env=env)
         try:
             wait_for(lambda: request("/state")["online"])
+            # A second source on the same subnet can use the numeric or mDNS address.
+            for name, status in [("127.0.0.1", 200), (socket.gethostname() + ".local", 200),
+                                 ("foreign.example", 403), ("127.0.0.2", 403)]:
+                conn = HTTPConnection("127.0.0.1", int(port), timeout=2,
+                                      source_address=("127.0.0.2", 0))
+                try:
+                    conn.request("GET", "/state", headers={"Host": name + ":" + port})
+                    assert conn.getresponse().status == status, name
+                finally:
+                    conn.close()
             request("/start", {}, 403, "http://foreign.example")
             request("/save", {"name": "no_map"}, 409)
             limits = request("/state")["limits"]

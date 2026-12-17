@@ -19,10 +19,4 @@ if [[ -z "${JDBOT_LIDAR_PARAMS:-}" && ( -e "$port" || -n "${JDBOT_LIDAR_PORT:-}"
   export JDBOT_LIDAR_PARAMS="$cache/ydlidar.yaml"
   mv "$tmp" "$JDBOT_LIDAR_PARAMS"
 fi
-# When starting over SSH, restrict HTTP access to that workstation by default.
-if [[ -n "${SSH_CONNECTION:-}" ]]; then
-  read -r client _ host _ <<< "$SSH_CONNECTION"
-  export JDBOT_BIND="${JDBOT_BIND:-$host}"
-  export JDBOT_CLIENT="${JDBOT_CLIENT:-$client}"
-fi
 exec install/jdbot_web/lib/jdbot_web/jdbot_web
