@@ -1,0 +1,9 @@
+<launch>
+  <arg name="map"/>
+  <!-- Keep Nav2's internal controller -> smoother connection unchanged. -->
+  <set_remap from="cmd_vel_smoothed" to="/jdbot_web/nav_cmd_vel"/>
+  <set_remap from="behavior_server:cmd_vel" to="/jdbot_web/nav_cmd_vel"/>
+  <include file="$(find-pkg-share jdbot_navigation)/launch/lidar_nav2.launch.py">
+    <arg name="map" value="$(var map)"/>
+  </include>
+</launch>
