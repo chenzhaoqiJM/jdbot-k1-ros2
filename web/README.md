@@ -45,7 +45,7 @@ ssh pipro2@10.0.91.113 '~/jdbot_ws/jdbot-k1-ros2/web/service.sh stop'
 ## 导航控制台
 
 1. 如果正在建图，先保存地图并停止建图。点击「导航控制台」，选择地图。列表先显示 `~/jdbot_ws/maps/` 中的地图，再显示已安装的 `jdbot_navigation/map/` 地图。列表只识别文件名由英文字母、数字、下划线和短横线组成的 YAML，图像需存在于同一目录。外部复制地图后可点击「刷新」。
-2. 点击「启动导航」。服务打开雷达，收到 `/scan` 后运行 `ros2 launch cartographer_lidar_odometry lidar_odometry.launch.py`。收到有效的 `/odom` 后，启动 `web_nav.launch.xml`，它包含 `jdbot_navigation/lidar_nav2.launch.py`，并将选中 YAML 的完整路径传给 `map`。轮式底盘仍使用 `/odom_base`，不发布里程计 TF。激光里程计发布 `odom → base_footprint`，AMCL 发布 `map → odom`。
+2. 在「导航参数文件」中选择 `jdbot_diff_mpc.yaml`（默认）或 `jdbot_diff_dev.yaml`，点击「启动导航」。导航运行期间参数锁定，需停止导航后才能切换。服务打开雷达，收到 `/scan` 后运行 `ros2 launch cartographer_lidar_odometry lidar_odometry.launch.py`。收到有效的 `/odom` 后，启动 `web_nav.launch.xml`，它包含 `jdbot_navigation/lidar_nav2.launch.py`，将地图和参数文件的完整路径分别传给 `map` 和 `params`。轮式底盘仍使用 `/odom_base`，不发布里程计 TF。激光里程计发布 `odom → base_footprint`，AMCL 发布 `map → odom`。
 3. 等待地图和导航就绪，点击「初始位姿」。在地图空闲区域按下小车的实际位置，向车头方向拖动，松开后点击「确认初始位姿」。单击的默认方向是地图正 X 轴。选错位置可重新拖动或取消选点。网页向 `/initialpose` 发送位姿并等待新的 `/amcl_pose`。初始位置不能只凭默认坐标判断，请确认橙色激光点与地图中的墙壁等轮廓对齐。偏差明显时重新设置位置和朝向。
 4. 点击「目标点」，同样拖动确定目标位置和到达朝向，点击「发送导航目标」才会调用 `/navigate_to_pose`。紫色线条表示 `/plan` 规划路径，绿色线条只显示当前目标的行驶轨迹。目标完成、取消或失败后清空轨迹，手动遥控不计入导航轨迹。页面显示剩余距离和完成、取消或失败状态。所选点落在地图外、未知区域或障碍物上时，请换一个位置。
 5. 执行目标期间保持发出目标的标签页可见。按空格、Esc、停车按钮或「取消目标并停车」可取消任务。隐藏或关闭该标签页会请求停车，超过 2.5 秒没有该标签页的心跳也会取消目标。取消操作超时将关闭导航服务。网页停止指令无法代替硬件急停。
@@ -53,7 +53,7 @@ ssh pipro2@10.0.91.113 '~/jdbot_ws/jdbot-k1-ros2/web/service.sh stop'
 
 **未知区域**　对 Nav2 保存的三值 PGM，若原阈值会把灰色未知像素（205）解读成空闲区域，服务会在 `~/.cache/jdbot_web/navigation.yaml` 写入临时配置，将 `free_thresh` 设为 0.19 并指向原图。原 YAML 和 PGM 保持不变。选点会拒绝未知区域，路径规划仍使用导航包现有的 `allow_unknown` 配置。
 
-**速度控制**　网页滑块只调节手动遥控速度。导航速度取自 `jdbot_navigation/config/jdbot_diff_dev.yaml`，当前配置的期望线速度为 0.5 m/s。自动执行目标期间禁止手动驱动。导航启动文件将速度平滑器和恢复行为的输出重映射至 `/jdbot_web/nav_cmd_vel`。C++ 节点只在本网页发出的目标被接受且仍有效时向 `/cmd_vel` 转发，取消后丢弃残留的减速输出。
+**速度控制**　网页滑块只调节手动遥控速度。导航速度由 `jdbot_navigation/config/` 中选定的参数文件控制。自动执行目标期间禁止手动驱动。导航启动文件将速度平滑器和恢复行为的输出重映射至 `/jdbot_web/nav_cmd_vel`。C++ 节点只在本网页发出的目标被接受且仍有效时向 `/cmd_vel` 转发，取消后丢弃残留的减速输出。
 
 ## 独立运行导航
 
@@ -91,7 +91,7 @@ colcon build --packages-select jdbot_web --cmake-args -DCMAKE_BUILD_TYPE=Release
 
 ## 隔离测试
 
-在已编译工作区根目录执行。测试使用独立的 ROS 域、回环接口、重映射的测试速度话题和临时的 ros2 替身，不启动真实驱动。覆盖默认速度、调速、原地转向、速度越界、超时停车、过期指令、跨站请求、地图预览与 ZIP 导出、重命名、回收站恢复、同名保护、建图与导航互斥、激光里程计及 Nav2 启动顺序。
+在已编译工作区根目录执行。测试使用独立的 ROS 域、回环接口、重映射的测试速度话题和临时的 ros2 替身，不启动真实驱动。覆盖默认速度、调速、原地转向、速度越界、超时停车、过期指令、跨站请求、地图预览与 ZIP 导出、重命名、回收站恢复、同名保护、建图与导航互斥、两种导航参数及非法文件名校验、激光里程计及 Nav2 启动顺序。
 
 ```bash
 source install/setup.bash

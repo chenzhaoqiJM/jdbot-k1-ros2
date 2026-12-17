@@ -13,7 +13,9 @@ class Navigation {
  public:
   explicit Navigation(std::shared_ptr<rclcpp::Node> node);
   ~Navigation();
-  std::string select(const std::filesystem::path& dir, const std::string& key);
+  static constexpr const char* defaultParams = "jdbot_diff_mpc.yaml";
+  std::string select(const std::filesystem::path& dir, const std::string& key,
+                     const std::string& params);
   bool enabled() const;
   bool stopping() const;
   bool hasServer() const;

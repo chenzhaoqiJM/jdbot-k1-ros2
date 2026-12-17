@@ -357,12 +357,14 @@ async function refreshMaps(preferred) {
 $('refresh').onclick = () => refreshMaps();
 $('mappingTab').onclick = () => { navTab = false; update(); };
 $('navTab').onclick = () => { navTab = true; update(); refreshMaps(); };
-$('maps').onfocus = () => halt();
-$('maps').onchange = () => { $('maps').blur(); update(); };
+for (const select of [$('maps'), $('navParams')]) {
+  select.onfocus = () => halt();
+  select.onchange = () => { select.blur(); update(); };
+}
 $('navToggle').onclick = () => {
   clearPick();
   if (state.nav.map) action('/nav/stop');
-  else action('/nav/start',{map:$('maps').value});
+  else action('/nav/start',{map:$('maps').value, params:$('navParams').value});
 };
 for (const type of ['initial','goal']) {
   $(type).onclick = () => {
@@ -419,6 +421,8 @@ function updateNavigation(n,online) {
   $('navPanel').hidden = !navTab;
   $('maps').disabled = active || loadingMaps || !!pending;
   $('refresh').disabled = $('maps').disabled;
+  $('navParams').disabled = active || !!pending;
+  if (active && n.params && $('navParams').value !== n.params) $('navParams').value = n.params;
   if (active && $('maps').value !== n.map) $('maps').value = n.map;
   $('navToggle').disabled = !!pending || (!active && (!online || !$('maps').value || loadingMaps));
   $('navToggle').classList.toggle('stop',active);

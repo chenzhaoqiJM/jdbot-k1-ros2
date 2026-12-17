@@ -13,7 +13,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import build_opener, ProxyHandler, Request
 
 import rclpy
-from ament_index_python.packages import get_package_prefix
+from ament_index_python.packages import get_package_prefix, get_package_share_directory
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import LaserScan
@@ -141,13 +141,21 @@ def test_web():
             assert not request("/maps/trash")
             assert (Path(tmp) / "room.pgm").read_bytes() == original
             selection = {"map": "saved/room"}
+            config = Path(get_package_share_directory("jdbot_navigation")) / "config"
+            mpc, dev = "jdbot_diff_mpc.yaml", "jdbot_diff_dev.yaml"
+            for invalid in ("", "jdbot_k3_diff.yaml", "../" + dev, str(config / mpc)):
+                request("/nav/start", dict(selection, params=invalid), 409)
+            assert not request("/state")["nav"]["map"]
+            assert "start_ydlidar" not in log.read_text()
             request("/nav/start", {"map": "../room.yaml"}, 409)
             request("/start", {})
             request("/nav/start", selection, 409)
             request("/start", {}, 409)
             request("/stop", {})
             wait_for(lambda: not request("/state")["stopping"])
-            request("/nav/start", selection)
+            request("/nav/start", selection)  # Old clients omit params.
+            assert request("/state")["nav"]["params"] == mpc
+            request("/nav/start", dict(selection, params=dev), 409)
             request("/maps/trash", {"key": "saved/room"}, 409)
             request("/maps/rename", {"key": "saved/room", "name": "active"}, 409)
             request("/start", {}, 409)
@@ -164,8 +172,8 @@ def test_web():
             lidar_odom = node.create_publisher(Odometry, "/odom", 1)
             node.create_timer(.05, lambda: lidar_odom.publish(sample))
             adjusted = Path(tmp) / ".cache/jdbot_web/navigation.yaml"
-            wait_for(lambda: f"launch jdbot_web web_nav.launch.xml map:={adjusted}"
-                     in log.read_text())
+            command = f"launch jdbot_web web_nav.launch.xml map:={adjusted} params:={config}/"
+            wait_for(lambda: command + mpc in log.read_text().splitlines())
             assert "free_thresh: 0.19" in adjusted.read_text()
             assert str(Path(tmp) / "room.pgm") in adjusted.read_text()
             assert "free_thresh: 0.25" in (Path(tmp) / "room.yaml").read_text()
@@ -173,6 +181,12 @@ def test_web():
             request("/nav/stop", {})
             wait_for(lambda: not request("/state")["stopping"])
             assert not request("/state")["nav"]["map"]
+            assert not request("/state")["nav"]["params"]
+            request("/nav/start", dict(selection, params=dev))
+            assert request("/state")["nav"]["params"] == dev
+            wait_for(lambda: command + dev in log.read_text().splitlines())
+            request("/nav/stop", {})
+            wait_for(lambda: not request("/state")["stopping"])
         finally:
             proc.terminate()
             proc.wait(timeout=10)

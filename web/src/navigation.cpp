@@ -2,7 +2,9 @@
 
 #include "map_library.hpp"
 
+#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <cmath>
+#include <fstream>
 #include <geometry_msgs/msg/pose_with_covariance_stamped.hpp>
 #include <geometry_msgs/msg/twist.hpp>
 #include <nav2_msgs/action/navigate_to_pose.hpp>
@@ -39,6 +41,7 @@ struct Navigation::Impl {
   Clock::time_point lastMotion{};
   Clock::time_point stage{}, lastOdom{}, pulse{}, requested{}, cancelling{}, lastCheck{};
   std::string key, file, owner, status;
+  fs::path params;
   Handle::SharedPtr handle;
   size_t generation = 0;
   bool ready = false, localized = false, waitingPose = false;
@@ -137,12 +140,25 @@ struct Navigation::Impl {
 Navigation::Navigation(std::shared_ptr<rclcpp::Node> node) : impl(std::make_unique<Impl>(node)) {}
 Navigation::~Navigation() = default;
 
-std::string Navigation::select(const fs::path& dir, const std::string& key) {
+std::string Navigation::select(const fs::path& dir, const std::string& key,
+                               const std::string& params) {
+  if (params != defaultParams && params != "jdbot_diff_dev.yaml")
+    return "不支持该导航参数文件";
+  fs::path config;
+  try {
+    config = fs::path(ament_index_cpp::get_package_share_directory("jdbot_navigation")) /
+             "config" / params;
+    if (!fs::is_regular_file(config) || !std::ifstream(config))
+      return "导航参数文件不存在或无法读取：" + params;
+  } catch (const std::exception&) {
+    return "无法读取 jdbot_navigation 的导航参数文件";
+  }
   const auto file = library::lookup(dir, key);
   if (file.empty()) return "地图不存在或图像文件无效";
   auto& n = *impl;
   n.key = key;
   n.file = file.string();
+  n.params = config;
   n.stage = Clock::now();
   n.lastOdom = {};
   n.ready = n.localized = n.waitingPose = false;
@@ -169,6 +185,7 @@ void Navigation::shutdown() {
   cancel();
   impl->finish("");
   impl->key.clear();
+  impl->params.clear();
   impl->ready = impl->localized = impl->waitingPose = false;
   impl->nav2.stop();
   impl->odometry.stop();
@@ -190,7 +207,8 @@ std::string Navigation::tick(bool scan, bool chassis, bool grid, bool transform)
   if (n.odometry.active() && now - std::max(n.stage, n.lastOdom) > 35s)
     return "激光里程计 /odom 超时";
   if (scan && n.hasOdom() && !n.nav2.active()) {
-    if (!n.nav2.start({"ros2", "launch", "jdbot_web", "web_nav.launch.xml", "map:=" + n.file}))
+    if (!n.nav2.start({"ros2", "launch", "jdbot_web", "web_nav.launch.xml", "map:=" + n.file,
+                       "params:=" + n.params.string()}))
       return "无法启动 Nav2";
     n.stage = now;
   }
@@ -268,5 +286,5 @@ json Navigation::state() const {
           {"ready", n.ready},   {"localized", n.localized},
           {"status", n.status}, {"busy", busy()},
           {"target", n.target}, {"distance", n.distance},
-          {"plan", n.route}};
+          {"plan", n.route},    {"params", n.params.filename().string()}};
 }

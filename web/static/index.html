@@ -59,6 +59,11 @@
           <select id="maps" disabled></select>
           <button id="refresh" title="刷新地图列表" aria-label="刷新地图列表">刷新</button>
         </div>
+        <label for="navParams">导航参数文件</label>
+        <select id="navParams" disabled>
+          <option value="jdbot_diff_mpc.yaml" selected>jdbot_diff_mpc.yaml（默认）</option>
+          <option value="jdbot_diff_dev.yaml">jdbot_diff_dev.yaml</option>
+        </select>
         <button class="primary" id="navToggle" disabled>启动导航</button>
         <div id="navTools" hidden>
           <div class="picks">

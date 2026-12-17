@@ -64,7 +64,7 @@ void prepareLaunch(std::vector<std::string>& args) {
   if (args[2] == "jdbot_base_bringup" && args[3] == "start_ydlidar.launch.py") {
     const char* params = std::getenv("JDBOT_LIDAR_PARAMS");
     if (params && *params) args.emplace_back(std::string("params_file:=") + params);
-  } else if (args[2] == "jdbot_web" && args[3] == "web_nav.launch.xml" && args.size() == 5 &&
+  } else if (args[2] == "jdbot_web" && args[3] == "web_nav.launch.xml" && args.size() >= 5 &&
              args[4].rfind("map:=", 0) == 0) {
     args[4] = "map:=" + mapForNav2(args[4].substr(5)).string();
   }

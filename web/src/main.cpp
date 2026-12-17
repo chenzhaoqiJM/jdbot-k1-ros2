@@ -164,13 +164,13 @@ class Robot {
     scan.reset();
   }
 
-  Reply begin(const std::string& key = "") {
+  Reply begin(const std::string& key = "", const std::string& params = "") {
     if (mapping || nav.enabled() || nav.stopping() || lidar.active() || slam.active() ||
         saver.active())
       return error("请先停止当前的建图或导航任务");
     if (!online()) return error("底盘未就绪，请检查 /odom_base 和 /cmd_vel");
     if (!key.empty()) {
-      auto reason = nav.select(maps, key);
+      auto reason = nav.select(maps, key, params);
       if (!reason.empty()) return error(reason);
     }
     brake();
@@ -339,7 +339,7 @@ class Robot {
       if (path == "/nav/start") {
         const auto key = message.at("map").get<std::string>();
         if (key.empty()) return error("请选择地图");
-        return begin(key);
+        return begin(key, message.value("params", Navigation::defaultParams));
       }
       if (path == "/nav/initial" || path == "/nav/goal")
         return locate(message, path == "/nav/goal");
