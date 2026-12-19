@@ -142,8 +142,8 @@ def test_web():
             assert (Path(tmp) / "room.pgm").read_bytes() == original
             selection = {"map": "saved/room"}
             config = Path(get_package_share_directory("jdbot_navigation")) / "config"
-            mpc, dev = "jdbot_diff_mpc.yaml", "jdbot_diff_dev.yaml"
-            for invalid in ("", "jdbot_k3_diff.yaml", "../" + dev, str(config / mpc)):
+            mpc, dev, rpp = "jdbot_diff_mpc.yaml", "jdbot_diff_dev.yaml", "jdbot_diff_rpp.yaml"
+            for invalid in ("", "jdbot_k3_diff.yaml", "rpp_track.yaml", "../" + rpp, str(config / mpc)):
                 request("/nav/start", dict(selection, params=invalid), 409)
             assert not request("/state")["nav"]["map"]
             assert "start_ydlidar" not in log.read_text()
@@ -182,11 +182,13 @@ def test_web():
             wait_for(lambda: not request("/state")["stopping"])
             assert not request("/state")["nav"]["map"]
             assert not request("/state")["nav"]["params"]
-            request("/nav/start", dict(selection, params=dev))
-            assert request("/state")["nav"]["params"] == dev
-            wait_for(lambda: command + dev in log.read_text().splitlines())
-            request("/nav/stop", {})
-            wait_for(lambda: not request("/state")["stopping"])
+            for params in (dev, rpp):
+                request("/nav/start", dict(selection, params=params))
+                assert request("/state")["nav"]["params"] == params
+                wait_for(lambda: command + params in log.read_text().splitlines())
+                request("/nav/stop", {})
+                wait_for(lambda: not request("/state")["stopping"])
+                assert not request("/state")["nav"]["params"]
         finally:
             proc.terminate()
             proc.wait(timeout=10)

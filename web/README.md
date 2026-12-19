@@ -7,12 +7,12 @@
 先确保没有其他底盘、雷达或建图程序占用串口或话题。以下命令在电脑上执行。主机重启后需再次启动服务。
 
 ```bash
-ssh pipro2@10.0.91.113 '~/jdbot_ws/jdbot-k1-ros2/web/service.sh start'
-ssh pipro2@10.0.91.113 '~/jdbot_ws/jdbot-k1-ros2/web/service.sh status'
-ssh pipro2@10.0.91.113 'tail -n 50 ~/jdbot_ws/jdbot_web.log'
+ssh pipro2@pipro2-spacemitk1xmusepiproboard.local '~/jdbot_ws/jdbot-k1-ros2/web/service.sh start'
+ssh pipro2@pipro2-spacemitk1xmusepiproboard.local '~/jdbot_ws/jdbot-k1-ros2/web/service.sh status'
+ssh pipro2@pipro2-spacemitk1xmusepiproboard.local 'tail -n 50 ~/jdbot_ws/jdbot_web.log'
 ```
 
-优先访问 <http://pipro2-spacemitk1xmusepiproboard.local:8080/>，也可使用当前 IPv4 地址 <http://10.0.91.113:8080/>。服务启动时按仓库的 [快速启动说明](../car-ydlidar-simple.md) 拉起 C++ 差速底盘，等待 `/odom_base` 和 `/cmd_vel` 订阅者就绪。底盘默认使用 `/dev/ttyACM0`，雷达优先使用板载 CP2102 的 `/dev/serial/by-id/` 稳定路径，不存在时沿用驱动配置的 `/dev/ttyUSB0`。可设置 `JDBOT_LIDAR_PORT` 指定雷达串口，或设置 `JDBOT_LIDAR_PARAMS` 指向完整参数文件。启动脚本只在用户缓存目录生成参数副本。若扫描中 USB 断连，待设备重新接入后再次启动任务。
+优先访问 <http://pipro2-spacemitk1xmusepiproboard.local:8080/>，也可使用当前 IPv4 地址 <http://10.0.90.10:8080/>。服务启动时按仓库的 [快速启动说明](../car-ydlidar-simple.md) 拉起 C++ 差速底盘，等待 `/odom_base` 和 `/cmd_vel` 订阅者就绪。底盘默认使用 `/dev/ttyACM0`，雷达优先使用板载 CP2102 的 `/dev/serial/by-id/` 稳定路径，不存在时沿用驱动配置的 `/dev/ttyUSB0`。可设置 `JDBOT_LIDAR_PORT` 指定雷达串口，或设置 `JDBOT_LIDAR_PARAMS` 指向完整参数文件。启动脚本只在用户缓存目录生成参数副本。若扫描中 USB 断连，待设备重新接入后再次启动任务。
 
 1. 确认小车周围安全，在视线范围内操作。按住 ↑、↓ 前进或后退，单按 ←、→ 原地左转或右转，按住前后键配合左右键可沿弧线行驶。也可按住页面按钮。
    - **Q 原地左转，E 原地右转**。专用旋转键优先于方向键，线速度固定为零。松开旋转键后停车，重新按下方向键才继续行驶。
@@ -29,7 +29,7 @@ ssh pipro2@10.0.91.113 'tail -n 50 ~/jdbot_ws/jdbot_web.log'
 5. 「停止建图」会停车并关闭 Cartographer 和雷达，保留底盘和最后一帧预览。再次开始会建立一张新地图。关掉浏览器不会关闭服务。结束使用后在电脑执行以下命令关闭全部由服务启动的节点。
 
 ```bash
-ssh pipro2@10.0.91.113 '~/jdbot_ws/jdbot-k1-ros2/web/service.sh stop'
+ssh pipro2@pipro2-spacemitk1xmusepiproboard.local '~/jdbot_ws/jdbot-k1-ros2/web/service.sh stop'
 ```
 
 ## 地图管理
@@ -45,11 +45,41 @@ ssh pipro2@10.0.91.113 '~/jdbot_ws/jdbot-k1-ros2/web/service.sh stop'
 ## 导航控制台
 
 1. 如果正在建图，先保存地图并停止建图。点击「导航控制台」，选择地图。列表先显示 `~/jdbot_ws/maps/` 中的地图，再显示已安装的 `jdbot_navigation/map/` 地图。列表只识别文件名由英文字母、数字、下划线和短横线组成的 YAML，图像需存在于同一目录。外部复制地图后可点击「刷新」。
-2. 在「导航参数文件」中选择 `jdbot_diff_mpc.yaml`（默认）或 `jdbot_diff_dev.yaml`，点击「启动导航」。导航运行期间参数锁定，需停止导航后才能切换。服务打开雷达，收到 `/scan` 后运行 `ros2 launch cartographer_lidar_odometry lidar_odometry.launch.py`。收到有效的 `/odom` 后，启动 `web_nav.launch.xml`，它包含 `jdbot_navigation/lidar_nav2.launch.py`，将地图和参数文件的完整路径分别传给 `map` 和 `params`。轮式底盘仍使用 `/odom_base`，不发布里程计 TF。激光里程计发布 `odom → base_footprint`，AMCL 发布 `map → odom`。
+2. 在「导航参数文件」中选择 `jdbot_diff_mpc.yaml`（默认）、`jdbot_diff_dev.yaml` 或 `jdbot_diff_rpp.yaml`，点击「启动导航」。导航运行期间参数锁定，需停止导航后才能切换。服务打开雷达，收到 `/scan` 后运行 `ros2 launch cartographer_lidar_odometry lidar_odometry.launch.py`。收到有效的 `/odom` 后，启动 `web_nav.launch.xml`，它包含 `jdbot_navigation/lidar_nav2.launch.py`，将地图和参数文件的完整路径分别传给 `map` 和 `params`。轮式底盘仍使用 `/odom_base`，不发布里程计 TF。激光里程计发布 `odom → base_footprint`，AMCL 发布 `map → odom`。
 3. 等待地图和导航就绪，点击「初始位姿」。在地图空闲区域按下小车的实际位置，向车头方向拖动，松开后点击「确认初始位姿」。单击的默认方向是地图正 X 轴。选错位置可重新拖动或取消选点。网页向 `/initialpose` 发送位姿并等待新的 `/amcl_pose`。初始位置不能只凭默认坐标判断，请确认橙色激光点与地图中的墙壁等轮廓对齐。偏差明显时重新设置位置和朝向。
 4. 点击「目标点」，同样拖动确定目标位置和到达朝向，点击「发送导航目标」才会调用 `/navigate_to_pose`。紫色线条表示 `/plan` 规划路径，绿色线条只显示当前目标的行驶轨迹。目标完成、取消或失败后清空轨迹，手动遥控不计入导航轨迹。页面显示剩余距离和完成、取消或失败状态。所选点落在地图外、未知区域或障碍物上时，请换一个位置。
 5. 执行目标期间保持发出目标的标签页可见。按空格、Esc、停车按钮或「取消目标并停车」可取消任务。隐藏或关闭该标签页会请求停车，超过 2.5 秒没有该标签页的心跳也会取消目标。取消操作超时将关闭导航服务。网页停止指令无法代替硬件急停。
 6. 「停止导航服务」退出 Nav2、激光里程计和雷达，保留底盘，之后可更换地图或重新建图。激光建图和导航不能同时运行。
+
+**RPP 调参**　后续优化统一修改 [jdbot_diff_rpp.yaml](../jdbot_navigation/config/jdbot_diff_rpp.yaml)。固定前视距离为 0.46 m，期望线速度为 0.42 m/s。速度平滑器过滤绝对值小于 0.03 rad/s 的转向指令。[实验快照](../jdbot_navigation/experiments/track_20261219/rpp_track.yaml) 保留初始设置。
+
+仅 RPP 使用 [直线优先规划插件](../jdbot_straight_planner/src/planner.cpp)。每次规划先检查能否沿用同一目标的剩余路径，再尝试直连。直连受阻时，用 Smac 2D 搜索，再按原路径偏离连线最大的位置递归分段，拉直可通行段，给折角插入相切圆弧。插件复查整条路径的每一段和端点。若平滑后单次最大转角或累计转向增加，则退回通过净空检查的原路径。两者都不满足最低净空时，本次规划失败，交回 Nav2 处理。
+
+| GridBased 参数 | 默认值 | 用途 |
+| --- | --- | --- |
+| `straight_clearance` | 0.38 m | 直连、分段拉直、圆弧和路径复用的中心净空 |
+| `minimum_clearance` | 0.20 m | 原 Smac 路段的最低中心净空，至少为车体外接半径 |
+| `corner_radius` | 0.65 m | 目标转弯半径，空间不足时缩小，低于 0.25 m 时不插弧 |
+| `reuse_max_offset` | 0.06 m | 车身中心到旧路线的偏差上限，设为 0 可禁用复用 |
+| `reuse_shortcut_gain` | 0.20 m | 直连可行且能节省超过此距离时，放弃旧绕行路线 |
+
+净空按车身中心到障碍物、未知区域和边界计算，并额外计入半个栅格对角线。RPP 禁止规划穿越未知区域。路径复用限于相隔不足 2.5 秒、目标位置和朝向相同的规划请求，只在路径前 1.2 m 查找投影，裁去走过的部分，并对接入段和剩余整条路径重新检查净空。检查依赖当前全局代价地图，不能代替现场看护。
+
+首次部署时，先停止导航和 Web 服务，再在车端编译插件。首次新增包后需重新启动 Web 以加载环境。
+
+```bash
+cd ~/jdbot_ws
+source /opt/ros/humble/setup.bash
+colcon build --packages-select jdbot_straight_planner --cmake-args -DCMAKE_BUILD_TYPE=Release
+```
+
+之后只改 YAML 时，停止导航后更新参数即可，无需重新编译。以下命令只更新 RPP 文件，保留已安装的地图。
+
+```bash
+cd ~/jdbot_ws
+install -m 644 jdbot-k1-ros2/jdbot_navigation/config/jdbot_diff_rpp.yaml \
+  install/jdbot_navigation/share/jdbot_navigation/config/jdbot_diff_rpp.yaml
+```
 
 **未知区域**　对 Nav2 保存的三值 PGM，若原阈值会把灰色未知像素（205）解读成空闲区域，服务会在 `~/.cache/jdbot_web/navigation.yaml` 写入临时配置，将 `free_thresh` 设为 0.19 并指向原图。原 YAML 和 PGM 保持不变。选点会拒绝未知区域，路径规划仍使用导航包现有的 `allow_unknown` 配置。
 
@@ -73,10 +103,11 @@ ros2 launch jdbot_navigation lidar_nav2.launch.py map:="$HOME/jdbot_ws/maps/room
 
 ## 更新与编译
 
-电脑端进入本目录后可同步源码。只传输 web 下的文件，不删除远端其他内容。
+电脑端进入本目录后可同步 Web 源码和 RPP 配置。若只改 RPP 参数，仅执行第二条命令，再按上面的 RPP 调参说明更新车端安装目录。
 
 ```bash
-tar czf - . | ssh pipro2@10.0.91.113 'mkdir -p ~/jdbot_ws/jdbot-k1-ros2/web && cd ~/jdbot_ws/jdbot-k1-ros2/web && tar xzf -'
+tar czf - . | ssh pipro2@pipro2-spacemitk1xmusepiproboard.local 'mkdir -p ~/jdbot_ws/jdbot-k1-ros2/web && cd ~/jdbot_ws/jdbot-k1-ros2/web && tar xzf -'
+scp ../jdbot_navigation/config/jdbot_diff_rpp.yaml pipro2@pipro2-spacemitk1xmusepiproboard.local:jdbot_ws/jdbot-k1-ros2/jdbot_navigation/config/
 ```
 
 远端准备好仓库 [安装说明](../installation.md) 中的驱动、Cartographer 和 Nav2，以及 `libevent-dev libminizip-dev libpng-dev nlohmann-json3-dev pkg-config libyaml-cpp-dev`、`nav2_msgs`、`rclcpp_action` 和 `launch_xml`。在已编译过其余机器人包的工作区执行以下命令。静态文件也会在构建时安装。
@@ -85,13 +116,15 @@ tar czf - . | ssh pipro2@10.0.91.113 'mkdir -p ~/jdbot_ws/jdbot-k1-ros2/web && c
 cd ~/jdbot_ws
 ./jdbot-k1-ros2/web/service.sh stop
 source /opt/ros/humble/setup.bash
+install -m 644 jdbot-k1-ros2/jdbot_navigation/config/jdbot_diff_rpp.yaml \
+  install/jdbot_navigation/share/jdbot_navigation/config/jdbot_diff_rpp.yaml
 colcon build --packages-select jdbot_web --cmake-args -DCMAKE_BUILD_TYPE=Release
 ./jdbot-k1-ros2/web/service.sh start
 ```
 
 ## 隔离测试
 
-在已编译工作区根目录执行。测试使用独立的 ROS 域、回环接口、重映射的测试速度话题和临时的 ros2 替身，不启动真实驱动。覆盖默认速度、调速、原地转向、速度越界、超时停车、过期指令、跨站请求、地图预览与 ZIP 导出、重命名、回收站恢复、同名保护、建图与导航互斥、两种导航参数及非法文件名校验、激光里程计及 Nav2 启动顺序。
+在已编译工作区根目录执行。测试使用独立的 ROS 域、回环接口、重映射的测试速度话题和临时的 ros2 替身，不启动真实驱动。覆盖默认速度、调速、原地转向、速度越界、超时停车、过期指令、跨站请求、地图预览与 ZIP 导出、重命名、回收站恢复、同名保护、建图与导航互斥、三种导航参数及非法文件名校验、激光里程计及 Nav2 启动顺序。
 
 ```bash
 source install/setup.bash
