@@ -20,7 +20,7 @@ def generate_launch_description():
 
     # 用于导航的配置参数
     param_dir = os.path.join(myrobot_nav_dir, 'config')
-    param_file = LaunchConfiguration('params', default=os.path.join(param_dir, 'jdbot_diff_mpc.yaml'))
+    param_file = LaunchConfiguration('params')
 
     return LaunchDescription([
         DeclareLaunchArgument(
@@ -30,7 +30,7 @@ def generate_launch_description():
 
         DeclareLaunchArgument(
             'params',
-            default_value=param_file,
+            default_value=os.path.join(param_dir, 'jdbot_diff_mppi_theta.yaml'),
             description='Full path to param file to load'),
 
         IncludeLaunchDescription(

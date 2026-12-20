@@ -424,6 +424,7 @@ function updateNavigation(n,online) {
   $('refresh').disabled = $('maps').disabled;
   $('navParams').disabled = active || !!pending;
   if (active && n.params && $('navParams').value !== n.params) $('navParams').value = n.params;
+  say('navAlgorithms', $('navParams').selectedOptions[0]?.title || '');
   if (active && $('maps').value !== n.map) $('maps').value = n.map;
   $('navToggle').disabled = !!pending || (!active && (!online || !$('maps').value || loadingMaps));
   $('navToggle').classList.toggle('stop',active);

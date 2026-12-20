@@ -1,6 +1,6 @@
 # MPC 终点位置与航向验证
 
-使用地图 `map_20261216_174614.yaml`，基线为 `d872c35` 上的 [MPC 参数](../../config/jdbot_diff_mpc.yaml)。调整后保留 0.10 m 位置容差和 0.25 rad 朝向容差。
+使用地图 `map_20261216_174614.yaml`，基线为 `d872c35` 上的 [MPC 参数](../../config/jdbot_diff_mppi_smac.yaml)。调整后保留 0.10 m 位置容差和 0.25 rad 朝向容差。
 
 ## 实车复现
 

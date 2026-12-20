@@ -47,11 +47,13 @@ ssh pipro2@pipro2-spacemitk1xmusepiproboard.local '~/jdbot_ws/jdbot-k1-ros2/web/
 ## 导航控制台
 
 1. 如果正在建图，先保存地图并停止建图。点击「导航控制台」，选择地图。列表先显示 `~/jdbot_ws/maps/` 中的地图，再显示已安装的 `jdbot_navigation/map/` 地图。列表只识别文件名由英文字母、数字、下划线和短横线组成的 YAML，图像需存在于同一目录。外部复制地图后可点击「刷新」。
-2. 在「导航参数文件」中选择 `jdbot_diff_mpc.yaml`（默认）、`jdbot_diff_dev.yaml` 或 `jdbot_diff_rpp.yaml`，点击「启动导航」。导航运行期间参数锁定，需停止导航后才能切换。服务打开雷达，收到 `/scan` 后运行 `ros2 launch cartographer_lidar_odometry lidar_odometry.launch.py`。收到有效的 `/odom` 后，启动 `web_nav.launch.xml`，它包含 `jdbot_navigation/lidar_nav2.launch.py`，将地图和参数文件的完整路径分别传给 `map` 和 `params`。轮式底盘仍使用 `/odom_base`，不发布里程计 TF。激光里程计发布 `odom → base_footprint`，AMCL 发布 `map → odom`。
+2. 在「导航参数文件」中选择 `jdbot_diff_mppi_theta.yaml`（默认 MPPI + Theta*）、`jdbot_diff_mppi_smac.yaml`（MPPI + Smac 2D）、`jdbot_diff_dev.yaml` 或 `jdbot_diff_rpp.yaml`，点击「启动导航」。导航运行期间参数锁定，需停止导航后才能切换。服务打开雷达，收到 `/scan` 后运行 `ros2 launch cartographer_lidar_odometry lidar_odometry.launch.py`。收到有效的 `/odom` 后，启动 `web_nav.launch.xml`，它包含 `jdbot_navigation/lidar_nav2.launch.py`，将地图和参数文件的完整路径分别传给 `map` 和 `params`。轮式底盘仍使用 `/odom_base`，不发布里程计 TF。激光里程计发布 `odom → base_footprint`，AMCL 发布 `map → odom`。
 3. 等待地图和导航就绪，点击「初始位姿」。在地图空闲区域按下小车的实际位置，向车头方向拖动，松开后点击「确认初始位姿」。单击的默认方向是地图正 X 轴。选错位置可重新拖动或取消选点。网页向 `/initialpose` 发送位姿并等待新的 `/amcl_pose`。初始位置不能只凭默认坐标判断，请确认橙色激光点与地图中的墙壁等轮廓对齐。偏差明显时重新设置位置和朝向。
 4. 点击「目标点」，同样拖动确定目标位置和到达朝向，点击「发送导航目标」才会调用 `/navigate_to_pose`。紫色线条表示 `/plan` 规划路径，绿色线条只显示当前目标的行驶轨迹。目标完成、取消或失败后清空轨迹，手动遥控不计入导航轨迹。页面显示剩余距离和完成、取消或失败状态。所选点落在地图外、未知区域或障碍物上时，请换一个位置。
 5. 执行目标期间保持发出目标的标签页可见。按空格、Esc、停车按钮或「取消目标并停车」可取消任务。隐藏或关闭该标签页会请求停车，超过 2.5 秒没有该标签页的心跳也会取消目标。取消操作超时将关闭导航服务。网页停止指令无法代替硬件急停。
 6. 「停止导航服务」退出 Nav2、激光里程计和雷达，保留底盘，之后可更换地图或重新建图。激光建图和导航不能同时运行。
+
+**默认导航方案**　[MPPI + Theta*](../jdbot_navigation/config/jdbot_diff_mppi_theta.yaml) 为网页、未传 `params` 的 Web 请求和激光导航启动文件的默认配置。[MPPI + Smac 2D](../jdbot_navigation/config/jdbot_diff_mppi_smac.yaml) 仍可手动选择。两份文件互相独立，实际路径跟踪控制器均为 `nav2_mppi_controller::MPPIController`。默认方案使用 `nav2_theta_star_planner/ThetaStarPlanner`，全局地图为未知区边界增加膨胀代价。部分空旷直段更直，绕障转角可能更尖。见[两张地图的对照](../jdbot_navigation/experiments/theta_20261220/README.md)。
 
 **RPP 调参**　后续优化统一修改 [jdbot_diff_rpp.yaml](../jdbot_navigation/config/jdbot_diff_rpp.yaml)。固定前视距离为 0.46 m，期望线速度为 0.42 m/s。速度平滑器过滤绝对值小于 0.03 rad/s 的转向指令。[实验快照](../jdbot_navigation/experiments/track_20261219/rpp_track.yaml) 保留初始设置。
 
@@ -105,28 +107,26 @@ ros2 launch jdbot_navigation lidar_nav2.launch.py map:="$HOME/jdbot_ws/maps/room
 
 ## 更新与编译
 
-电脑端进入本目录后可同步 Web 源码和 RPP 配置。若只改 RPP 参数，仅执行第二条命令，再按上面的 RPP 调参说明更新车端安装目录。
+电脑端进入本目录后可同步 Web 源码及 RPP、Theta* 配置。
 
 ```bash
 tar czf - . | ssh pipro2@pipro2-spacemitk1xmusepiproboard.local 'mkdir -p ~/jdbot_ws/jdbot-k1-ros2/web && cd ~/jdbot_ws/jdbot-k1-ros2/web && tar xzf -'
-scp ../jdbot_navigation/config/jdbot_diff_rpp.yaml pipro2@pipro2-spacemitk1xmusepiproboard.local:jdbot_ws/jdbot-k1-ros2/jdbot_navigation/config/
+scp ../jdbot_navigation/config/jdbot_diff_{rpp,mppi_theta,mppi_smac}.yaml pipro2@pipro2-spacemitk1xmusepiproboard.local:jdbot_ws/jdbot-k1-ros2/jdbot_navigation/config/
 ```
 
-远端准备好仓库 [安装说明](../installation.md) 中的驱动、Cartographer 和 Nav2，以及 `libevent-dev libminizip-dev libpng-dev nlohmann-json3-dev pkg-config libyaml-cpp-dev`、`nav2_msgs`、`rclcpp_action` 和 `launch_xml`。在已编译过其余机器人包的工作区执行以下命令。静态文件也会在构建时安装。
+远端准备好仓库 [安装说明](../installation.md) 中的驱动、Cartographer 和 Nav2，以及 `libevent-dev libminizip-dev libpng-dev nlohmann-json3-dev pkg-config libyaml-cpp-dev`、`nav2_theta_star_planner`、`nav2_msgs`、`rclcpp_action` 和 `launch_xml`。在已编译过其余机器人包的工作区执行以下命令。静态文件也会在构建时安装。
 
 ```bash
 cd ~/jdbot_ws
 ./jdbot-k1-ros2/web/service.sh stop
 source /opt/ros/humble/setup.bash
-install -m 644 jdbot-k1-ros2/jdbot_navigation/config/jdbot_diff_rpp.yaml \
-  install/jdbot_navigation/share/jdbot_navigation/config/jdbot_diff_rpp.yaml
-colcon build --packages-select jdbot_web --cmake-args -DCMAKE_BUILD_TYPE=Release
+colcon build --packages-select jdbot_navigation jdbot_web --cmake-args -DCMAKE_BUILD_TYPE=Release
 ./jdbot-k1-ros2/web/service.sh start
 ```
 
 ## 隔离测试
 
-在已编译工作区根目录执行。测试使用独立的 ROS 域、回环接口、重映射的测试速度话题和临时的 ros2 替身，不启动真实驱动。覆盖默认速度、调速、原地转向、速度越界、超时停车、过期指令、跨站请求、地图预览与 ZIP 导出、重命名、回收站恢复、同名保护、建图与导航互斥、三种导航参数及非法文件名校验、激光里程计及 Nav2 启动顺序。
+在已编译工作区根目录执行。测试使用独立的 ROS 域、回环接口、重映射的测试速度话题和临时的 ros2 替身，不启动真实驱动。覆盖默认速度、调速、原地转向、速度越界、超时停车、过期指令、跨站请求、地图预览与 ZIP 导出、重命名、回收站恢复、同名保护、建图与导航互斥、四种导航参数及非法文件名校验、激光里程计及 Nav2 启动顺序。
 
 ```bash
 source install/setup.bash

@@ -13,7 +13,7 @@ class Navigation {
  public:
   explicit Navigation(std::shared_ptr<rclcpp::Node> node);
   ~Navigation();
-  static constexpr const char* defaultParams = "jdbot_diff_mpc.yaml";
+  static constexpr const char* defaultParams = "jdbot_diff_mppi_theta.yaml";
   std::string select(const std::filesystem::path& dir, const std::string& key,
                      const std::string& params);
   bool enabled() const;

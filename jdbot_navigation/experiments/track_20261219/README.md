@@ -53,7 +53,7 @@ work=$(mktemp -d)
 for c in A B C; do
   python3 bench.py "$c" rpp_track.yaml --output "$work/candidate-$c"
   python3 bench.py "$c" ../../config/jdbot_diff_dev.yaml --output "$work/dev-$c"
-  python3 bench.py "$c" ../../config/jdbot_diff_mpc.yaml --output "$work/mpc-$c"
+  python3 bench.py "$c" ../../config/jdbot_diff_mppi_smac.yaml --output "$work/mpc-$c"
 done
 ```
 

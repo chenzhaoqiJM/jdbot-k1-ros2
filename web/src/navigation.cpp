@@ -142,8 +142,8 @@ Navigation::~Navigation() = default;
 
 std::string Navigation::select(const fs::path& dir, const std::string& key,
                                const std::string& params) {
-  if (params != defaultParams && params != "jdbot_diff_dev.yaml" &&
-      params != "jdbot_diff_rpp.yaml")
+  if (params != defaultParams && params != "jdbot_diff_mppi_smac.yaml" &&
+      params != "jdbot_diff_dev.yaml" && params != "jdbot_diff_rpp.yaml")
     return "不支持该导航参数文件";
   fs::path config;
   try {

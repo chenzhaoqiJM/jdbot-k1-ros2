@@ -59,11 +59,12 @@
           <select id="maps" disabled></select>
           <button id="refresh" title="刷新地图列表" aria-label="刷新地图列表">刷新</button>
         </div>
-        <label for="navParams">导航参数文件</label>
+        <label for="navParams">导航参数文件 <span id="navAlgorithms"></span></label>
         <select id="navParams" disabled>
-          <option value="jdbot_diff_mpc.yaml" selected>jdbot_diff_mpc.yaml（默认）</option>
-          <option value="jdbot_diff_dev.yaml">jdbot_diff_dev.yaml</option>
-          <option value="jdbot_diff_rpp.yaml">jdbot_diff_rpp.yaml</option>
+          <option value="jdbot_diff_mppi_theta.yaml" title="MPPI + Theta*" selected>jdbot_diff_mppi_theta.yaml（默认）</option>
+          <option value="jdbot_diff_mppi_smac.yaml" title="MPPI + Smac 2D">jdbot_diff_mppi_smac.yaml</option>
+          <option value="jdbot_diff_dev.yaml" title="RPP + Smac 2D">jdbot_diff_dev.yaml</option>
+          <option value="jdbot_diff_rpp.yaml" title="RPP + StraightPlanner">jdbot_diff_rpp.yaml</option>
         </select>
         <button class="primary" id="navToggle" disabled>启动导航</button>
         <div id="navTools" hidden>

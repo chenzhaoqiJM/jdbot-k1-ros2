@@ -1,6 +1,6 @@
 <launch>
   <arg name="map"/>
-  <arg name="params" default="$(find-pkg-share jdbot_navigation)/config/jdbot_diff_mpc.yaml"/>
+  <arg name="params" default="$(find-pkg-share jdbot_navigation)/config/jdbot_diff_mppi_theta.yaml"/>
   <!-- Keep Nav2's internal controller -> smoother connection unchanged. -->
   <set_remap from="cmd_vel_smoothed" to="/jdbot_web/nav_cmd_vel"/>
   <set_remap from="behavior_server:cmd_vel" to="/jdbot_web/nav_cmd_vel"/>
