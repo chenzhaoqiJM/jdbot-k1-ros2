@@ -171,17 +171,17 @@ controller_server:
       primary_controller: "nav2_mppi_controller::MPPIController"
       angular_dist_threshold: 0.65  # 路径方向偏差超过约 37° 时优先原地对准
       forward_sampling_distance: 0.50  # 短路径交给 MPPI 直接处理，保留近距离倒车
-      rotate_to_heading_angular_vel: 0.85
-      max_angular_accel: 4.0
+      rotate_to_heading_angular_vel: 0.47  # 配合平滑器角减速度，减小对准时的过冲
+      max_angular_accel: 7.0  # 20 Hz 下从静止可请求 0.35 rad/s，实际加速仍由速度平滑器限制
       simulate_ahead_time: 1.0
-      rotate_to_goal_heading: false
+      rotate_to_goal_heading: true  # 进入目标位置容差后，由 Rotation Shim 原地对准终点朝向
       time_steps: 44 # 44 × 0.05 s，预测 2.2 s
       model_dt: 0.05
-      batch_size: 2000
+      batch_size: 650  # 降低 K1 在 20 Hz 下每周期的采样开销
       vx_std: 0.2
       vy_std: 0.2
       wz_std: 0.4
-      vx_max: 0.6 # 前进上限，单位 m/s
+      vx_max: 0.45 # 前进上限，单位 m/s
       vx_min: -0.25 # 允许倒车，后退速度上限 0.25 m/s，与平滑器下限一致
       vy_max: 0.0
       wz_max: 1.7
@@ -216,10 +216,10 @@ controller_server:
       GoalCritic:
         enabled: true
         cost_power: 1
-        cost_weight: 3.0
+        cost_weight: 6.0
         threshold_to_consider: 0.8 # 与 PathFollowCritic 在同一距离交接
       GoalAngleCritic:
-        enabled: true
+        enabled: false  # 避免未到位置就锁定终点朝向，无法修正侧向偏差
         cost_power: 1
         cost_weight: 3.0
         threshold_to_consider: 0.5
@@ -266,12 +266,12 @@ controller_server:
       PathAngleCritic:
         enabled: true
         cost_power: 1
-        cost_weight: 2.0
+        cost_weight: 0.8
         offset_from_furthest: 4
-        threshold_to_consider: 0.5
-        max_angle_to_furthest: 0.5 # 航向偏差超过约 29° 时加强朝向约束
-        forward_preference: true # Humble 优先让车头对准路径方向
-        mode: 0 # 支持 mode 的版本同样优先前进
+        threshold_to_consider: 0.10  # 跟踪路径方向直到进入 xy_goal_tolerance
+        max_angle_to_furthest: 0.32  # 约 18°
+        forward_preference: false  # 近处可用车尾对准路径，远处仍由 Rotation Shim 和 PreferForwardCritic 优先前进
+        mode: 1  # 支持 mode 的版本同样允许双向角度评分
       # VelocityDeadbandCritic:
       #   enabled: true
       #   cost_power: 1
@@ -523,7 +523,7 @@ velocity_smoother:
     smoothing_frequency: 20.0
     scale_velocities: false
     feedback: "OPEN_LOOP"
-    max_velocity: [0.7, 0.0, 2.5]
+    max_velocity: [0.45, 0.0, 2.5]
     min_velocity: [-0.25, 0.0, -2.5]  # 保留 MPPI 的负线速度和双向旋转
     deadband_velocity: [0.0, 0.0, 0.0]  # 非零死区会把小速度清零，不会抬升到起转速度
     velocity_timeout: 1.0
