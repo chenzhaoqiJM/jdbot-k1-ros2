@@ -4,7 +4,7 @@
 
 ## 运行
 
-先确保没有其他底盘、雷达或建图程序占用串口或话题。以下命令在电脑上执行。主机重启后需再次启动服务。
+先确保没有其他底盘、雷达或建图程序占用串口或话题。以下命令在电脑上执行。配置开机自启后，服务会随车端系统启动，无需登录。
 
 ```bash
 ssh pipro2@pipro2-spacemitk1xmusepiproboard.local '~/jdbot_ws/jdbot-k1-ros2/web/service.sh start'
@@ -12,7 +12,7 @@ ssh pipro2@pipro2-spacemitk1xmusepiproboard.local '~/jdbot_ws/jdbot-k1-ros2/web/
 ssh pipro2@pipro2-spacemitk1xmusepiproboard.local 'tail -n 50 ~/jdbot_ws/jdbot_web.log'
 ```
 
-优先访问 <http://pipro2-spacemitk1xmusepiproboard.local:8080/>，也可使用当前 IPv4 地址 <http://10.0.90.10:8080/>。服务启动时按仓库的 [快速启动说明](../car-ydlidar-simple.md) 拉起 C++ 差速底盘，等待 `/odom_base` 和 `/cmd_vel` 订阅者就绪。底盘默认使用 `/dev/ttyACM0`，雷达优先使用板载 CP2102 的 `/dev/serial/by-id/` 稳定路径，不存在时沿用驱动配置的 `/dev/ttyUSB0`。可设置 `JDBOT_LIDAR_PORT` 指定雷达串口，或设置 `JDBOT_LIDAR_PARAMS` 指向完整参数文件。启动脚本只在用户缓存目录生成参数副本。若扫描中 USB 断连，待设备重新接入后再次启动任务。
+优先访问 <http://pipro2-spacemitk1xmusepiproboard.local:8080/>，也可使用当前 IPv4 地址 <http://10.0.90.25:8080/>。服务启动时按仓库的 [快速启动说明](../car-ydlidar-simple.md) 拉起 C++ 差速底盘，等待 `/odom_base` 和 `/cmd_vel` 订阅者就绪。底盘默认使用 `/dev/ttyACM0`，雷达优先使用板载 CP2102 的 `/dev/serial/by-id/` 稳定路径，不存在时沿用驱动配置的 `/dev/ttyUSB0`。可设置 `JDBOT_LIDAR_PORT` 指定雷达串口，或设置 `JDBOT_LIDAR_PARAMS` 指向完整参数文件。启动脚本只在用户缓存目录生成参数副本。若扫描中 USB 断连，待设备重新接入后再次启动任务。
 
 1. 确认小车周围安全，在视线范围内操作。按住 ↑、↓ 前进或后退，单按 ←、→ 原地左转或右转，按住前后键配合左右键可沿弧线行驶。也可按住页面按钮。
    - **Q 原地左转，E 原地右转**。专用旋转键优先于方向键，线速度固定为零。松开旋转键后停车，重新按下方向键才继续行驶。
@@ -31,6 +31,47 @@ ssh pipro2@pipro2-spacemitk1xmusepiproboard.local 'tail -n 50 ~/jdbot_ws/jdbot_w
 ```bash
 ssh pipro2@pipro2-spacemitk1xmusepiproboard.local '~/jdbot_ws/jdbot-k1-ros2/web/service.sh stop'
 ```
+
+## 展示热点与网络管理
+
+- 开机先让 NetworkManager 连接已保存且允许自动连接的 Wi-Fi，拿到局域网 IPv4 即可，无需互联网。约 20 秒后若未连接，车端尝试启动 2.4 GHz WPA2 热点 **JDBot-K1**，由车端分配地址。手机或电脑连接后打开 <http://192.168.66.1:8080/>。手机若提示无互联网，请选择保持连接。
+- 展示中没有周期性切网任务。附近出现已保存的网络时，热点会保持运行。开机已连上 Wi-Fi 时，出门前可在网页手动切到展示热点。若在 Wi-Fi 模式下直接离开覆盖范围，可能失联，重新开机才会再次执行自动选择。
+- 在顶部「网络」查看当前连接、IP 和切换结果。先退出建图及导航，等待地图保存完毕，再输入网络管理码。选择「连接 Wi-Fi」时填写完整名称，新网络需填写 WPA2 个人密码，已保存的网络可留空。选「展示热点」可手动开启热点。切换会中断网页和 SSH，连接新网络后再打开网页。Wi-Fi 下也可用路由器分配的地址访问。
+- 切换前 C++ 节点锁定遥控并反复发布零速度，验证底盘在 0.6 秒内持续静止（线速度绝对值小于 0.01 m/s，角速度绝对值小于 0.03 rad/s）。反馈过期或 4 秒内未确认停车即放弃。新网络先用临时配置试连，成功才保存。失败时尝试恢复原连接，恢复失败则尝试展示热点。
+- 热点密码和网络管理码分别随机生成。凭据保存在车端仅 root 可读的 `/etc/jdbot-network.json`，可通过受信任的 SSH 会话执行 `sudo cat /etc/jdbot-network.json` 查看，`psk` 是热点密码，`admin` 是管理码。请勿将凭据放进仓库或公开分享。
+- 原有遥控仍向同一局域网开放，管理码只保护网络切换。网页通过本地提供的 TweetNaCl.js 1.0.3 与车端 PyNaCl 加密网络设置，并用一次性随机值拒绝已完成的请求重放。页面本身使用 HTTP，无法验证页面和公钥的来源，请只在可信网络或私有热点中操作。
+
+### 车端安装网络功能
+
+按下文配置好 Web 开机自启并编译新版。车端需有 NetworkManager、支持 AP 的 `wlan0`、`dnsmasq-base`、`python3-dbus` 和 `python3-nacl`。使用 Web 服务账号执行以下命令。
+
+```bash
+cd ~/jdbot_ws/jdbot-k1-ros2/web
+./network/install.sh
+./service.sh restart
+systemctl is-enabled jdbot-network-boot@pipro2 jdbot-network@pipro2
+systemctl is-active jdbot-network@pipro2
+```
+
+安装只创建禁用自动连接的热点配置，并启动网络管理服务，不会主动断开当前 Wi-Fi。重复安装保留原密码。开机选择服务 `jdbot-network-boot@pipro2` 在 Web 和底盘之前执行一次。管理服务经本机专用套接字接收请求，重启它或 Web 不会重新选择网络。若要停用自动选择，执行 `sudo systemctl disable jdbot-network-boot@pipro2`，下次开机生效。
+
+## 开机自启
+
+在车端用 `pipro2` 登录。以下命令适用于已编译的 `/home/pipro2/jdbot_ws`。先确认车已停稳、建图和导航已结束。首次安装时先关闭手动启动的实例，避免重复占用底盘。
+
+```bash
+cd ~/jdbot_ws/jdbot-k1-ros2/web
+./service.sh stop
+sudo install -m 0644 jdbot-web@.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now jdbot-web@pipro2.service
+systemctl is-enabled jdbot-web@pipro2.service
+./service.sh status
+```
+
+服务由 systemd 以 `pipro2` 身份运行，开机只启动 Web 和底盘。底盘串口应在上电前接好。服务最多等待 `/dev/ttyACM0` 15 秒，超时仍会启动网页。若串口较晚接入且底盘离线，可在接好后执行 `./service.sh restart`。Web 进程异常退出后，systemd 等待 5 秒再重试。日志仍在 `~/jdbot_ws/jdbot_web.log`。
+
+安装单元后，`./service.sh start` 和 `./service.sh stop` 通过 sudo 调用 systemd。手动停止只对本次开机有效。要取消自启并立即停止，执行 `sudo systemctl disable --now jdbot-web@pipro2.service`。更改服务环境变量时使用 `sudo systemctl edit jdbot-web@pipro2.service` 并重启服务。
 
 ## 地图管理
 
@@ -100,7 +141,7 @@ ros2 launch jdbot_navigation lidar_nav2.launch.py map:="$HOME/jdbot_ws/maps/room
 ## 配置与访问范围
 
 - 默认监听全部 IPv4 接口的 8080 端口。服务根据连接所用的小车地址和当前子网掩码检查来源，允许同一直接连接子网内的设备及本机回环访问。保留 Host 校验和写请求的同源检查。
-- 换热点后让控制设备和小车接入同一网络，重新打开 <http://pipro2-spacemitk1xmusepiproboard.local:8080/>。无需因 IP 变化重启服务。若热点或设备不支持 mDNS，可在热点的已连接设备列表查看小车 IPv4 地址，使用 `http://小车当前IP:8080/`。若热点启用了客户端隔离，需允许设备间通信。小车重启后仍需重新启动服务。
+- 换热点后让控制设备和小车接入同一网络，重新打开 <http://pipro2-spacemitk1xmusepiproboard.local:8080/>。无需因 IP 变化重启服务。若热点或设备不支持 mDNS，可在热点的已连接设备列表查看小车 IPv4 地址，使用 `http://小车当前IP:8080/`。若热点启用了客户端隔离，需允许设备间通信。
 - 网页没有登录验证。同一子网内可访问服务的设备都能遥控小车、启动导航和管理地图。仅在可信网络使用，不要向公网映射端口，同一时间由一人操作。
 - 可选用 `JDBOT_BIND=127.0.0.1 ./run.sh` 只允许本机访问，或 `JDBOT_CLIENT=10.0.91.50 ./run.sh` 指定唯一的远端客户端。默认值为 `JDBOT_BIND=0.0.0.0`、`JDBOT_CLIENT=lan` 和 `JDBOT_PORT=8080`。可通过 `JDBOT_WS` 和 `JDBOT_MAPS` 指定工作区及地图目录。
 - 脚本默认 `ROS_DOMAIN_ID=73`、`ROS_LOCALHOST_ONLY=1`，ROS 数据留在车上。若需同机用 ROS CLI 查看话题，先在该终端导出相同变量。HTTP 访问独立于 ROS 发现。请勿同时运行多个遥控程序。
@@ -131,4 +172,5 @@ colcon build --packages-select jdbot_navigation jdbot_web --cmake-args -DCMAKE_B
 ```bash
 source install/setup.bash
 /usr/bin/python3 jdbot-k1-ros2/web/test/smoke.py
+/usr/bin/python3 -B jdbot-k1-ros2/web/test/network_test.py
 ```

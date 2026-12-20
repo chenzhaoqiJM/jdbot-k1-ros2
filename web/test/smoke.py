@@ -29,7 +29,8 @@ def test_web():
     commands = []
     node.create_subscription(Twist, "/web_test/cmd",
                              lambda m: commands.append((m.linear.x, m.angular.z)), 10)
-    node.create_timer(0.04, lambda: odom.publish(Odometry()))
+    feedback = Odometry()
+    timer = node.create_timer(0.04, lambda: odom.publish(feedback))
     binary = Path(get_package_prefix("jdbot_web")) / "lib/jdbot_web/jdbot_web"
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -67,7 +68,7 @@ def test_web():
             "image: room.pgm\nresolution: 0.05\norigin: [0, 0, 0]\nfree_thresh: 0.25\n")
         (Path(tmp) / "broken.yaml").write_text("image: missing.pgm\n")
         shim.chmod(0o700)
-        env = dict(os.environ, HOME=tmp, JDBOT_BIND="127.0.0.1", JDBOT_CLIENT="lan",
+        env = dict(os.environ, HOME=tmp, JDBOT_NETWORK_DIR=tmp, JDBOT_BIND="127.0.0.1", JDBOT_CLIENT="lan",
                    JDBOT_MAPS=tmp, JDBOT_PORT=port, PATH=tmp + ":" + os.environ["PATH"])
         proc = subprocess.Popen([binary, "--ros-args", "-r", "/cmd_vel:=/web_test/cmd",
                                  "-r", "/odom_base:=/web_test/odom"], env=env)
@@ -120,6 +121,44 @@ def test_web():
             stamp = request("/state")["stamp"]
             wait_for(lambda: request("/state")["stamp"] - stamp >= 620)
             request("/drive", dict(delayed, stamp=stamp, seq=22), 409)
+            # Isolate system networking and emulate the privileged handshake.
+            switch = dict(packet='test')
+            with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as server:
+                server.bind(str(Path(tmp) / 'control.sock'))
+                server.listen(1)
+                server.settimeout(2)
+                feedback.twist.twist.linear.x = .12
+                wait_for(lambda: request('/state')['v'] > .1)
+                request('/network', dict(switch, stamp=request('/state')['stamp']))
+                with server.accept()[0] as conn:
+                    conn.settimeout(2)
+                    assert conn.recv(64) == b'test'
+                    conn.sendall(b'ready')
+                    wait_for(lambda: request('/network')['result'] == 'braking')
+                    commands.clear()
+                    wait_for(lambda: len(commands) >= 10)
+                    assert all(v == (0, 0) for v in commands)
+                    assert request('/network')['result'] == 'braking'
+                    request('/drive', dict(delayed, seq=23, stamp=request('/state')['stamp']), 409)
+                    request('/start', {}, 409)
+                    feedback.twist.twist.linear.x = 0.
+                    start = time.monotonic()
+                    wait_for(lambda: request('/network')['result'] == 'changing')
+                    assert time.monotonic() - start >= .59 and conn.recv(64) == b'go'
+                    old = request('/state')['stamp']
+                    conn.sendall(b'ok')
+                    wait_for(lambda: not request('/state')['switching'])
+                    request('/drive', dict(delayed, seq=24, stamp=old), 409)
+                request('/network', dict(switch, stamp=request('/state')['stamp']))
+                with server.accept()[0] as conn:
+                    conn.settimeout(2)
+                    assert conn.recv(64) == b'test'
+                    timer.cancel()
+                    conn.sendall(b'ready')
+                    wait_for(lambda: request('/network')['result'] == 'unsafe')
+                    assert not conn.recv(64)
+                    timer.reset()
+                    wait_for(lambda: request('/state')['online'])
             keys = [item["key"] for item in request("/maps")]
             assert "saved/room" in keys and "saved/broken" not in keys
             entry = next(m for m in request("/maps") if m["key"] == "saved/room")
@@ -166,6 +205,7 @@ def test_web():
             assert "start_ydlidar" not in log.read_text()
             request("/nav/start", {"map": "../room.yaml"}, 409)
             request("/start", {})
+            request("/network", dict(switch, stamp=request("/state")["stamp"]), 409)
             request("/nav/start", selection, 409)
             request("/start", {}, 409)
             laser = node.create_publisher(LaserScan, "/scan", 1)
@@ -191,6 +231,7 @@ def test_web():
             wait_for(lambda: not request("/state")["stopping"])
             assert request("/state")["grid"] == grid
             request("/nav/start", selection)  # Old clients omit params.
+            request("/network", dict(switch, stamp=request("/state")["stamp"]), 409)
             assert request("/state")["grid"] is None
             assert request("/state")["nav"]["params"] == theta
             request("/nav/start", dict(selection, params=dev), 409)

@@ -13,7 +13,7 @@ foreach(dep IN LISTS ros_deps)
   find_package(${dep} REQUIRED)
 endforeach()
 
-add_executable(jdbot_web src/main.cpp src/navigation.cpp src/map_library.cpp src/process.cpp src/launch_args.cpp src/http.cpp)
+add_executable(jdbot_web src/main.cpp src/network.cpp src/navigation.cpp src/map_library.cpp src/process.cpp src/launch_args.cpp src/http.cpp)
 target_compile_features(jdbot_web PRIVATE cxx_std_17)
 target_compile_options(jdbot_web PRIVATE -Wall -Wextra -Wpedantic)
 ament_target_dependencies(jdbot_web ${ros_deps})

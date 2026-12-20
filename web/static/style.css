@@ -172,3 +172,24 @@ dialog::backdrop{background:#030912bb}
 @media(max-width:520px){
  .badges{order:1;width:100%;justify-content:space-between;padding:0 3px}
 }
+
+#network{display:flex;align-items:center;gap:7px}
+#networkDialog{width:min(444px,94vw);padding:22px;max-height:92dvh;overflow:auto}
+#netClose{height:32px;font-size:13px;background:transparent}
+.netCurrent{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:18px 0 10px;overflow-wrap:anywhere}
+#netIP{margin-left:auto;font:14px monospace}
+#netForm,#netFields:not([hidden]),#netForm label{display:grid;gap:13px;grid-template-columns:minmax(0,1fr)}
+#netForm{margin-top:18px}
+#netForm label{gap:6px}
+#netForm input{width:100%;font:16px system-ui}
+.netOptions{display:flex;gap:6px;border-radius:12px;padding:4px;background:#0c1621}
+.netOptions button{flex:1;height:36px;background:transparent;border:0;color:var(--muted);padding:0 5px}
+.netOptions button[aria-pressed=true]{background:#204640;color:var(--teal)}
+#networkDialog p{text-align:left;line-height:1.65;padding:0}
+#netGuide,#netStatus{overflow-wrap:anywhere;white-space:pre-line}
+#netGuide a{color:var(--teal)}
+#netStatus{font-size:13px;color:#ffd18c}
+#netApply{margin:0}
+@media(max-width:960px){.subtitle{display:none}header{gap:8px}.badges{gap:10px}}
+@media(max-width:760px){#network{height:36px;padding:0 9px;font-size:13px}}
+@media(max-width:370px){#manage svg,#network svg{display:none}#networkDialog{padding:16px}}

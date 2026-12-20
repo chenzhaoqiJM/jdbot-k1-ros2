@@ -1,8 +1,24 @@
 #!/usr/bin/env bash
-# Start/stop only the web instance managed by this script. No boot-time changes.
+# Use the installed system service when present, otherwise run standalone.
 set -eo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 cd "${JDBOT_WS:-$HOME/jdbot_ws}"
+user=$(id -un)
+unit="jdbot-web@$user.service"
+if [[ -f /etc/systemd/system/jdbot-web@.service && "$PWD" == "/home/$user/jdbot_ws" ]]; then
+  case "${1:-status}" in
+    start|stop|restart) exec sudo systemctl "$1" "$unit" ;;
+    status)
+      if systemctl is-active --quiet "$unit"; then
+        echo "服务正在运行，PID $(systemctl show -p MainPID --value "$unit")"
+        exit 0
+      fi
+      echo "服务未运行"
+      exit 1
+      ;;
+    *) echo "用法: $0 {start|stop|restart|status}"; exit 2 ;;
+  esac
+fi
 exec 9>jdbot_web.lock
 flock -n 9 || { echo "另一个服务操作正在进行"; exit 1; }
 pid=$(cat jdbot_web.pid 2>/dev/null || true)

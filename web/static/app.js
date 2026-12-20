@@ -79,8 +79,8 @@ function drive() {
 }
 
 function press(key) {
-  if ($('library').open) return;
-  if (state.nav?.busy || picking || busy || state.stopping) return;
+  if ($('library').open || $('networkDialog').open) return;
+  if (state.switching || state.nav?.busy || picking || busy || state.stopping) return;
   if (!connected || !state.online || held.has(key) || document.hidden) return;
   // A spin replaces the previous direction; releasing it never resumes forward motion.
   if (held.has('KeyQ') || held.has('KeyE')) {
@@ -101,7 +101,7 @@ function release(key) {
 }
 
 window.addEventListener('keydown', e => {
-  if ($('library').open) return;
+  if ($('library').open || $('networkDialog').open) return;
   if (e.code === 'Space' || e.code === 'Escape') {
     e.preventDefault();
     if (!e.repeat) { clearPick(); halt(true); update(); draw(); }
@@ -156,21 +156,22 @@ function update() {
   const s = state, online = connected && s.online;
   const nav = s.nav || {};
   const navPhase = updateNavigation(nav, online);
-  $('manage').disabled = !connected || busy || loadingMaps || !!nav.busy || !!s.saving || !!s.stopping;
+  $('network').disabled = !connected || busy || !!nav.busy;
+  $('manage').disabled = s.switching || !connected || busy || loadingMaps || !!nav.busy || !!s.saving || !!s.stopping;
   if ($('library').open) mapLibrary.update();
   $('planLegend').hidden = !nav.map;
-  const locked = nav.busy || !!picking || s.stopping;
+  const locked = s.switching || nav.busy || !!picking || s.stopping;
   badge('connection',connected,connected ? '已连接':'连接中断');
   badge('base',online,online ? '底盘在线':'底盘离线');
   badge('laser',connected && s.scan,connected && s.scan ? '雷达在线':s.mapping || nav.map ? '等待雷达':'雷达关闭');
-  const phase = !connected ? '正在重连' : s.stopping ? '正在停止' : navPhase ? navPhase : !s.mapping ?
+  const phase = !connected ? '正在重连' : s.switching ? '正在切换网络' : s.stopping ? '正在停止' : navPhase ? navPhase : !s.mapping ?
     (s.grid ? '已停止 · 最后画面':'待机') : !s.scan ? '等待雷达' : !s.ready ?
     (s.grid ? '等待地图更新':'等待首帧地图') : s.pose ? '建图中':'等待定位';
   badge('phase',connected && (s.ready || nav.ready),phase);
   say('hint', navPhase || s.mapping || !connected ? phase : '等待开始建图');
   say('detail', !connected ? '请检查小车网络和网页服务' : navPhase ? (nav.map ? '正在加载定位和导航服务' : '选择地图后点击「启动导航」') : !s.mapping ?
     '点击「开始建图」启动雷达' : s.scan ? '正在构建占据栅格地图' : '正在启动 YDLIDAR');
-  $('toggle').disabled = busy || !connected || (!online && !s.mapping) || s.stopping || !!s.saving;
+  $('toggle').disabled = s.switching || busy || !connected || (!online && !s.mapping) || s.stopping || !!s.saving;
   $('toggle').classList.toggle('stop', !!s.mapping);
   say('toggle',s.stopping ? '正在停止…' : s.mapping ? '停止建图' : '开始建图');
   $('save').disabled = busy || !connected || !s.ready || !!s.saving;
@@ -426,7 +427,7 @@ function updateNavigation(n,online) {
   if (active && n.params && $('navParams').value !== n.params) $('navParams').value = n.params;
   say('navAlgorithms', $('navParams').selectedOptions[0]?.title || '');
   if (active && $('maps').value !== n.map) $('maps').value = n.map;
-  $('navToggle').disabled = !!pending || (!active && (!online || !$('maps').value || loadingMaps));
+  $('navToggle').disabled = state.switching || !!pending || (!active && (!online || !$('maps').value || loadingMaps));
   $('navToggle').classList.toggle('stop',active);
   say('navToggle',active ? '停止导航服务' : '启动导航');
   $('navTools').hidden = !active;
@@ -509,7 +510,7 @@ async function poll() {
     state = next;
     received = performance.now();
     connected = true;
-    if (!state.online) halt();
+    if (!state.online || state.switching) halt();
   } catch {
     connected = false;
     if (state.nav?.map) trail = [];

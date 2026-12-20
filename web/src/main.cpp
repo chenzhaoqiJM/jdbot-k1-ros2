@@ -22,6 +22,7 @@
 #include "http.hpp"
 #include "map_library.hpp"
 #include "navigation.hpp"
+#include "network.hpp"
 #include "process.hpp"
 
 namespace fs = std::filesystem;
@@ -170,6 +171,8 @@ class Robot {
 
   Process chassis, lidar, slam, saver;
   Navigation nav{node};
+  Network network;
+  Clock::time_point nextBrake{};
   MapRenderer renderer;
   Grid::ConstSharedPtr navGrid;
   fs::path maps;
@@ -207,6 +210,7 @@ class Robot {
       brake();
       return {200, "{}"};
     }
+    if (network.busy()) return error("切换网络期间禁止移动");
     if (nav.busy() || nav.stopping()) return error("请先取消导航目标");
     const double speed = message.value("linear", linear.initial);
     const double turn = message.value("angular", angular.initial);
@@ -303,6 +307,13 @@ class Robot {
 
   void supervise() {
     const auto now = Clock::now();
+    if (network.busy()) {
+      network.tick(online());
+      if (!network.busy() || now >= nextBrake) {
+        brake();
+        nextBrake = now + 80ms;
+      }
+    }
     if (driveUntil && (millis() >= driveUntil || !online())) brake();
     updateMap();
     if (chassis.poll()) {
@@ -375,6 +386,7 @@ class Robot {
     }
     json s = {{"stamp", millis()},
               {"online", online()},
+              {"switching", network.busy()},
               {"limits", {{"linear", linear.settings()}, {"angular", angular.settings()}}},
               {"v", v},
               {"w", w},
@@ -429,10 +441,26 @@ class Robot {
         return library::get(maps, path);
       }
       if (path == "/state") return state();
+      if (path == "/network") return {200, network.status().dump()};
       if (path == "/map.png" && !png.empty()) return {200, png, "image/png"};
     } else {
       auto message = json::parse(body);
       if (path == "/drive") return drive(message);
+      if (network.busy() && path != "/nav/cancel" && path != "/stop")
+        return error("正在切换网络，请稍候");
+      if (path == "/network") {
+        if (mapping || nav.enabled() || nav.stopping() || lidar.active() || slam.active() ||
+            saver.active())
+          return error("请先停止建图和导航，等待保存完成");
+        if (!online()) return error("请先检查底盘连接");
+        const auto stamp = message.at("stamp").get<int64_t>();
+        if (stamp <= 0 || stamp > millis() || millis() - stamp > 1200)
+          return error("连接已过期，请重试");
+        if (!network.start(message.at("packet").get<std::string>()))
+          return error("网络管理服务不可用");
+        brake();
+        return {200, "{}"};
+      }
       if (path == "/start") return begin();
       if (path == "/nav/start") {
         const auto key = message.at("map").get<std::string>();
@@ -480,6 +508,8 @@ class Robot {
     assets["/"] = {200, readFile(dir / "index.html"), "text/html; charset=utf-8"};
     assets["/app.js"] = {200, readFile(dir / "app.js"), "application/javascript"};
     assets["/maps.js"] = {200, readFile(dir / "maps.js"), "application/javascript"};
+    for (const auto* file : {"network.js", "nacl-fast.min.js"})
+      assets[std::string("/") + file] = {200, readFile(dir / file), "application/javascript"};
     assets["/style.css"] = {200, readFile(dir / "style.css"), "text/css"};
     maps = fs::absolute(setting("JDBOT_MAPS", setting("HOME", ".") + "/jdbot_ws/maps"));
     fs::create_directories(maps);
@@ -489,6 +519,7 @@ class Robot {
                                                 lastOdom = Clock::now();
                                                 v = msg->twist.twist.linear.x;
                                                 w = msg->twist.twist.angular.z;
+                                                network.feedback(v, w);
                                               });
     scanSub = node->create_subscription<Scan>(
         "/scan", rclcpp::SensorDataQoS(), [this](Scan::ConstSharedPtr msg) {
