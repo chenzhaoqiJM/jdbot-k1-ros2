@@ -4,16 +4,20 @@
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
 #include <cmath>
+#include <condition_variable>
 #include <csignal>
 #include <filesystem>
 #include <fstream>
 #include <geometry_msgs/msg/twist.hpp>
 #include <iostream>
+#include <mutex>
 #include <nav_msgs/msg/occupancy_grid.hpp>
 #include <nav_msgs/msg/odometry.hpp>
 #include <nlohmann/json.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/laser_scan.hpp>
+#include <thread>
+#include <utility>
 
 #include "http.hpp"
 #include "map_library.hpp"
@@ -73,6 +77,73 @@ std::string render(const Grid& grid) {
   return png;
 }
 
+// Only the worker touches the encoder. Keep at most one waiting grid and
+// publish each PNG with the exact grid (origin, resolution, cells) it used.
+class MapRenderer {
+ public:
+  struct Frame {
+    Grid::ConstSharedPtr map;
+    Clock::time_point received;
+    std::string image;
+  };
+
+  MapRenderer() : worker([this] { run(); }) {}
+  ~MapRenderer() {
+    {
+      std::lock_guard lock(mutex);
+      closing = true;
+    }
+    ready.notify_one();
+    worker.join();
+  }
+
+  void submit(Grid::ConstSharedPtr map) {
+    {
+      std::lock_guard lock(mutex);
+      pending = {std::move(map), Clock::now(), {}};
+    }
+    ready.notify_one();
+  }
+
+  Frame take() {
+    std::lock_guard lock(mutex);
+    return std::exchange(completed, Frame{});
+  }
+
+  void reset() {
+    std::lock_guard lock(mutex);
+    ++session;  // Discard in-flight work even if the next session has started.
+    pending = {};
+    completed = {};
+  }
+
+ private:
+  void run() {
+    std::unique_lock lock(mutex);
+    while (true) {
+      ready.wait(lock, [this] { return closing || pending.map; });
+      if (closing) return;
+      const auto current = session;
+      auto frame = std::exchange(pending, Frame{});
+      lock.unlock();
+      try {
+        frame.image = render(*frame.map);
+      } catch (const std::exception& e) {
+        std::cerr << "Map rendering failed: " << e.what() << std::endl;
+      }
+      lock.lock();
+      if (current == session && !frame.image.empty()) completed = std::move(frame);
+    }
+  }
+
+  std::mutex mutex;
+  std::condition_variable ready;
+  Frame pending, completed;
+  unsigned session = 0;
+  bool closing = false;
+  std::thread worker;
+};
+
 class Robot {
   struct SpeedRange {
     double min, initial, max, step;
@@ -83,6 +154,10 @@ class Robot {
   };
   static constexpr SpeedRange linear{0.01, 0.25, 0.50, 0.01};
   static constexpr SpeedRange angular{0.05, 0.50, 1.50, 0.05};
+  // Keep the manual watchdog below the chassis' independent 400 ms timeout.
+  static constexpr int64_t driveTimeoutMs = 380;
+  static constexpr int64_t maxStateAgeMs = 600;
+  static constexpr int64_t maxDriveFromStampMs = 650;
 
   rclcpp::Node::SharedPtr node = std::make_shared<rclcpp::Node>("jdbot_web");
   rclcpp::executors::SingleThreadedExecutor executor;
@@ -95,6 +170,7 @@ class Robot {
 
   Process chassis, lidar, slam, saver;
   Navigation nav{node};
+  MapRenderer renderer;
   Grid::ConstSharedPtr navGrid;
   fs::path maps;
   std::string issue, saved, saving, png;
@@ -140,12 +216,16 @@ class Robot {
     auto id = message.at("id").get<std::string>();
     const auto now = millis();
     // The timestamp is echoed from /state. Delayed requests must never restart a stopped car.
-    if (!online() || id.empty() || x < -1 || x > 1 || z < -1 || z > 1 || stamp <= barrier ||
-        stamp > now || now - stamp > 450 || (!driver.empty() && (driver != id || seq <= lastSeq)))
-      return error("控制请求已失效，请松开方向键重试");
+    if (!online()) return error("底盘离线，请松开方向键检查连接");
+    if (id.empty() || x < -1 || x > 1 || z < -1 || z > 1) return error("控制参数无效");
+    if (stamp <= barrier) return error("已停车，旧指令已丢弃，请松开方向键重试");
+    if (stamp > now || now - stamp > maxStateAgeMs)
+      return error("页面状态超时，请松开方向键检查连接");
+    if (!driver.empty() && driver != id) return error("其他页面正在控制底盘");
+    if (!driver.empty() && seq <= lastSeq) return error("控制指令重复或乱序");
     driver = id;
     lastSeq = seq;
-    driveUntil = std::min(now + 300, stamp + 500);
+    driveUntil = std::min(now + driveTimeoutMs, stamp + maxDriveFromStampMs);
     Twist cmd;
     cmd.linear.x = x * speed;
     cmd.angular.z = z * turn;
@@ -155,6 +235,7 @@ class Robot {
 
   void stopSession(const std::string& reason) {
     brake();
+    renderer.reset();
     nav.shutdown();
     navGrid.reset();
     mapping = false;
@@ -204,9 +285,26 @@ class Robot {
     return {200, "{}"};
   }
 
+  void updateMap() {
+    auto frame = renderer.take();
+    if (!frame.map) return;
+    const auto& i = frame.map->info;
+    grid = {{"rev", ++revision},
+            {"width", i.width},
+            {"height", i.height},
+            {"res", i.resolution},
+            {"x", i.origin.position.x},
+            {"y", i.origin.position.y},
+            {"yaw", yaw(i.origin.orientation)}};
+    png = std::move(frame.image);
+    if (nav.hasServer()) navGrid = std::move(frame.map);
+    lastMap = frame.received;
+  }
+
   void supervise() {
     const auto now = Clock::now();
     if (driveUntil && (millis() >= driveUntil || !online())) brake();
+    updateMap();
     if (chassis.poll()) {
       brake();
       stopSession("底盘进程已退出，请检查日志并重启服务");
@@ -405,18 +503,7 @@ class Robot {
               !i.width || !i.height || !(i.resolution > 0) ||
               size_t(i.width) * i.height != msg->data.size() || msg->data.size() > 16000000)
             return;
-          auto image = render(*msg);
-          if (image.empty()) return;
-          if (nav.hasServer()) navGrid = msg;
-          png = std::move(image);
-          grid = {{"rev", ++revision},
-                  {"width", i.width},
-                  {"height", i.height},
-                  {"res", i.resolution},
-                  {"x", i.origin.position.x},
-                  {"y", i.origin.position.y},
-                  {"yaw", yaw(i.origin.orientation)}};
-          lastMap = Clock::now();
+          renderer.submit(std::move(msg));
         });
     executor.add_node(node);
   }

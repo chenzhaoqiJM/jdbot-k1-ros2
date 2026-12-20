@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import struct
 import subprocess
 import tempfile
 import time
@@ -15,7 +16,8 @@ from urllib.request import build_opener, ProxyHandler, Request
 import rclpy
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
 from geometry_msgs.msg import Twist
-from nav_msgs.msg import Odometry
+from nav_msgs.msg import OccupancyGrid, Odometry
+from rclpy.qos import DurabilityPolicy, QoSProfile
 from sensor_msgs.msg import LaserScan
 
 
@@ -43,7 +45,7 @@ def test_web():
                 assert resp.status == expected
                 return json.load(resp)
         except HTTPError as exc:
-            assert exc.code == expected, exc
+            assert exc.code == expected, (path, exc.code, exc.read())
 
     def wait_for(check, timeout=6):
         deadline = time.monotonic() + timeout
@@ -97,13 +99,27 @@ def test_web():
             ]
             for i, (x, z, speeds, expected) in enumerate(cases):
                 cmd = dict(id="test", seq=i, stamp=request("/state")["stamp"], x=x, z=z, **speeds)
+                sent = time.monotonic()
                 request("/drive", cmd)
                 wait_for(lambda: commands and commands[-1] == expected)
                 request("/drive", cmd, 409)
                 if i != len(cases) - 1:  # Last direction tests the server's deadman timeout.
                     request("/drive", dict(x=0, z=0))
                 wait_for(lambda: commands[-1] == (0, 0), timeout=1)
+                if i == len(cases) - 1:
+                    assert .35 <= time.monotonic() - sent < .55
                 request("/drive", dict(cmd, seq=i + 1), 409)
+            # A delayed state can still be used briefly, but never overrides a stop.
+            stamp = request("/state")["stamp"]
+            wait_for(lambda: request("/state")["stamp"] - stamp >= 490)
+            delayed = dict(id="test", seq=20, stamp=stamp, x=1, z=0)
+            request("/drive", delayed)
+            wait_for(lambda: commands[-1] == (.25, 0))
+            wait_for(lambda: commands[-1] == (0, 0), timeout=.35)
+            request("/drive", dict(delayed, seq=21), 409)
+            stamp = request("/state")["stamp"]
+            wait_for(lambda: request("/state")["stamp"] - stamp >= 620)
+            request("/drive", dict(delayed, stamp=stamp, seq=22), 409)
             keys = [item["key"] for item in request("/maps")]
             assert "saved/room" in keys and "saved/broken" not in keys
             entry = next(m for m in request("/maps") if m["key"] == "saved/room")
@@ -151,9 +167,30 @@ def test_web():
             request("/start", {})
             request("/nav/start", selection, 409)
             request("/start", {}, 409)
+            laser = node.create_publisher(LaserScan, "/scan", 1)
+            node.create_timer(.05, lambda: laser.publish(LaserScan(ranges=[1.0])))
+            grids = node.create_publisher(
+                OccupancyGrid, "/map", QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+            wait_for(lambda: request("/state")["slam"] and grids.get_subscription_count())
+            frame = OccupancyGrid()
+            frame.header.frame_id = "map"
+            frame.info.resolution = .05
+            frame.info.height = 240
+            for width in (320, 321, 322):
+                frame.info.width = width
+                frame.info.origin.position.x = -float(width)
+                frame.data = [0] * (width * frame.info.height)
+                grids.publish(frame)
+            wait_for(lambda: (request("/state")["grid"] or {}).get("width") == 322)
+            grid = request("/state")["grid"]
+            assert grid["x"] == -322
+            with http.open(host + "/map.png", timeout=2) as resp:
+                assert struct.unpack(">II", resp.read()[16:24]) == (322, 240)
             request("/stop", {})
             wait_for(lambda: not request("/state")["stopping"])
+            assert request("/state")["grid"] == grid
             request("/nav/start", selection)  # Old clients omit params.
+            assert request("/state")["grid"] is None
             assert request("/state")["nav"]["params"] == mpc
             request("/nav/start", dict(selection, params=dev), 409)
             request("/maps/trash", {"key": "saved/room"}, 409)
@@ -162,8 +199,6 @@ def test_web():
             request("/nav/start", selection, 409)
             request("/nav/goal", {}, 409)
             request("/save", {"name": "nav_map"}, 409)
-            laser = node.create_publisher(LaserScan, "/scan", 1)
-            node.create_timer(.05, lambda: laser.publish(LaserScan(ranges=[1.0])))
             wait_for(lambda: "launch cartographer_lidar_odometry lidar_odometry.launch.py"
                      in log.read_text())
             assert "web_nav.launch.xml" not in log.read_text()

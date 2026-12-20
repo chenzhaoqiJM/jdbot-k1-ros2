@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id);
 const say = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
 const buttons = [...document.querySelectorAll('[data-key]')];
 const held = new Set();
+const driveStateTimeoutMs = 500; // Leave time for transit before the server's 600 ms limit.
 const id = [...crypto.getRandomValues(new Uint32Array(4))].join('-');
 let state = {}, connected = false, busy = false, seq = 0, received = 0;
 let errorText = '', errorUntil = 0, stopping = 0, ignoreThrough = 0;
@@ -57,7 +58,7 @@ function halt(force = false) {
 
 function drive() {
   if (!held.size) return;
-  if (!connected || !state.online || performance.now()-received > 350 || document.hidden) {
+  if (!connected || !state.online || performance.now()-received > driveStateTimeoutMs || document.hidden) {
     halt();
     return;
   }
