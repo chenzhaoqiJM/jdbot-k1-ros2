@@ -96,7 +96,7 @@ p{text-align:center;line-height:1.8;padding-top:16px}
 .tabs{padding:4px;border-radius:12px;background:#0c1723}
 .tabs button,.picks button{flex:1;height:36px;padding:0 4px}
 .tabs button{border:none;background:none;color:var(--muted)}
-.tabs button[aria-pressed=true],.picks .chosen{background:#204640;color:var(--teal);opacity:1}
+.tabs button[aria-pressed=true],.picks .chosen,#goal.chosen{background:#204640;color:var(--teal);opacity:1}
 #navPanel{margin-top:12px}
 label[for=navParams]{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;margin-top:10px}
 #navAlgorithms{color:var(--teal)}
@@ -104,7 +104,8 @@ label[for=navParams]{display:flex;justify-content:space-between;flex-wrap:wrap;g
 .map-select{margin-top:6px}
 select{flex:1;min-width:0;padding:0 8px;border:1px solid #384c60;border-radius:10px;background:#0f1a26;font-size:13px}
 select:disabled{opacity:.85}
-#navPanel .primary{height:40px;margin:10px 0}
+#navPanel .primary,#autoPose .primary{height:40px;margin:10px 0 0}
+#goal{width:100%;margin-top:14px}
 #guide,#navInfo{font-size:13px;margin-top:8px;color:var(--muted)}
 #navInfo{color:var(--teal)}
 #pickGuide{position:absolute;top:16px;left:50%;transform:translateX(-50%);background:#152639ec;border-radius:10px;padding:8px 14px;pointer-events:none;white-space:nowrap;font-size:13px}
@@ -194,11 +195,10 @@ dialog::backdrop{background:#030912bb}
 @media(max-width:760px){#network{height:36px;padding:0 9px;font-size:13px}}
 @media(max-width:370px){#manage svg,#network svg{display:none}#networkDialog{padding:16px}}
 
-#autoPose{margin:2px 0 12px;padding:10px 12px;background:#0f1b29;border:1px solid #2c4154;border-radius:12px}
-.autoRow{display:flex;align-items:center;justify-content:space-between;gap:8px}
-#poseLabel{font-size:14px;font-weight:600;color:#9ecaff}
+#autoPose{border-color:#36546a}
+#poseLabel{font-size:14px;font-weight:600;letter-spacing:0;color:#9ecaff}
 #poseLabel:before{content:"";display:inline-block;width:7px;height:7px;background:currentColor;border-radius:50%;margin:0 8px 2px 0}
 #autoPose:is([data-phase="success"],[data-phase="manual"]) #poseLabel{color:var(--teal)}
 #autoPose[data-phase="failed"] #poseLabel{color:#ffbd83}
-#relocalize{height:32px;padding:0 10px;font-size:13px}
-#poseMessage{color:#b4c5d6;font-size:13px;margin-top:6px}
+#poseMessage{color:#b4c5d6;font-size:13px;margin:6px 0 12px;overflow-wrap:anywhere}
+#autoPose button{height:40px}

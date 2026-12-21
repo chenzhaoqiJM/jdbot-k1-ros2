@@ -73,25 +73,27 @@
           <option value="jdbot_diff_rpp.yaml" title="RPP + StraightPlanner">jdbot_diff_rpp.yaml</option>
         </select>
         <button class="primary" id="navToggle" disabled>启动导航</button>
-        <div id="autoPose" hidden>
-          <div class="autoRow">
-            <span id="poseLabel">自动定位</span>
-            <button id="relocalize" disabled>重新定位</button>
-          </div>
-          <div role="status" id="poseMessage"></div>
-        </div>
         <div id="navTools" hidden>
-          <div class="picks">
-            <button id="initial" disabled>手动定位</button>
-            <button id="goal" disabled>目标点</button>
+          <button id="goal" disabled>目标点</button>
+          <div id="goalDetails">
+            <div id="pickDetails">
+              <div id="guide" aria-live="polite"></div>
+              <button class="primary" id="confirm" hidden>确认</button>
+            </div>
           </div>
-          <div id="guide" aria-live="polite"></div>
-          <button class="primary" id="confirm" hidden>确认</button>
           <button class="primary stop" id="cancelGoal" hidden>取消目标并停车</button>
         </div>
         <div id="navInfo" hidden></div>
       </div>
       <div id="issue" role="alert" hidden></div>
+    </section>
+    <section id="autoPose" aria-labelledby="poseTitle" hidden>
+      <h2><span id="poseTitle">小车定位</span><span id="poseLabel">自动定位</span></h2>
+      <div role="status" id="poseMessage"></div>
+      <div class="picks">
+        <button id="relocalize" disabled>重新定位</button>
+        <button id="initial" disabled>手动定位</button>
+      </div>
     </section>
     <section class="control">
       <h2>底盘控制 <small id="motion">等待连接</small></h2>

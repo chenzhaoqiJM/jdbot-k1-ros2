@@ -440,40 +440,45 @@ function updateNavigation(n,online) {
   const loc = n.localization || {};
   const locating = loc.active || loc.waiting;
   if (picking === 'goal' && (locating || !n.localized)) clearPick();
-  $('autoPose').hidden = !active || !!n.busy;
+  $('autoPose').hidden = !active;
   $('autoPose').dataset.phase = loc.phase || 'idle';
   say('poseLabel',loc.phase === 'failed' ? '定位未通过' : loc.waiting ? '等待确认' :
       loc.active ? '自动定位中' : n.localized ? (loc.phase === 'manual' ? '手动定位成功' : '自动定位成功') : '等待定位');
-  const hint = loc.active || loc.phase === 'failed' ? loc.message :
-    n.localized ? '核对橙色激光点与墙线。错位时请重新定位。' : n.status || '可重新定位，或手动设置位置和朝向。';
+  const hint = picking === 'initial' ? '在地图上按住小车位置，向车头方向拖动。' :
+    n.busy ? '导航中，如需调整定位，请先取消目标。' :
+    loc.active || loc.phase === 'failed' ? loc.message :
+    n.localized ? '橙色激光点与墙线错位时，请重新定位。' : n.status || '可重新定位，或手动设置位置和朝向。';
   say('poseMessage',hint || '');
   $('navTools').hidden = !active;
   const canPick = online && n.ready && !n.busy && !pending && state.grid && raster?.g.rev === state.grid.rev;
-  $('relocalize').disabled = !canPick || !!locating || !!held.size;
-  $('initial').disabled = !canPick || !!loc.waiting;
-  $('goal').disabled = !canPick || locating || !n.localized || !state.pose;
+  $('relocalize').disabled = !canPick || !!locating || !!held.size || !!picking;
+  $('initial').disabled = !canPick || !!loc.waiting || picking === 'goal';
+  $('goal').disabled = !canPick || locating || !n.localized || !state.pose || picking === 'initial';
   for (const type of ['initial','goal']) {
     $(type).classList.toggle('chosen',type===picking);
     say(type,type===picking ? '取消选点' : type==='initial' ? '手动定位' : '目标点');
   }
+  // Keep the coordinates and confirmation with the action that owns the pick.
+  const details = picking === 'initial' ? $('autoPose') : $('goalDetails');
+  if ($('pickDetails').parentElement !== details) details.append($('pickDetails'));
   const kind = picking==='initial' ? '初始位姿' : '目标点';
   $('pickGuide').hidden = !picking;
   say('pickGuide',kind+' · 按住地图拖动设置朝向');
   canvas.classList.toggle('picking',!!picking);
   $('confirm').hidden = !marker;
-  $('confirm').disabled = !canPick || (picking==='goal' && $('goal').disabled);
+  $('confirm').disabled = !picking || $(picking).disabled;
   say('confirm',picking==='initial' ? '确认初始位姿' : '发送导航目标');
   $('cancelGoal').hidden = !n.busy;
   const stage = !active ? '等待选图' : !state.scan ? '等待雷达' : !n.odom ? '等待里程计' :
     !state.grid ? '加载地图' : !n.ready ? '等待 Nav2' : n.busy ? n.status :
     locating ? '定位中' : loc.phase === 'failed' ? '定位未通过' : !n.localized ? '设置初始位姿' : !state.pose ? '等待定位' : '导航就绪';
-  const position = marker ? [marker.x,marker.y,marker.yaw] : n.target;
+  const position = marker ? [marker.x,marker.y,marker.yaw] : n.busy ? n.target : null;
   say('guide',position ? 'X '+position[0].toFixed(2)+' m　Y '+position[1].toFixed(2)+' m　'+
     Math.round(position[2]*180/Math.PI)+'°' : picking ? '点击选择位置，拖动指定朝向，确认后生效。' :
     !n.ready ? stage : !n.localized ? '请标出小车在地图上的实际位置和朝向。' :
     '核对激光点与地图是否对齐，再选取目标点。');
-  $('guide').hidden = !picking && !n.busy;
-  $('navInfo').hidden = !active || !n.ready || locating || loc.phase === 'failed' ||
+  $('guide').hidden = (!picking && !n.busy) || (picking === 'initial' && !marker);
+  $('navInfo').hidden = !!picking || !active || !n.ready || locating || loc.phase === 'failed' ||
     (!n.busy && (!n.localized || !n.status || n.status.startsWith('自动定位成功') || n.status.startsWith('已收到定位更新')));
   say('navInfo', (n.status || stage)+(n.distance != null ? ' · 剩余 '+n.distance.toFixed(2)+' m' : ''));
   return navTab ? stage : '';
