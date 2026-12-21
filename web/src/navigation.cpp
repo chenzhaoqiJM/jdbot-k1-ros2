@@ -46,6 +46,8 @@ struct Navigation::Impl {
   size_t generation = 0;
   bool ready = false, localized = false, waitingPose = false;
   int64_t poseStamp = 0;
+  bool autoSeed = false;
+  double seedX = 0, seedY = 0, seedYaw = 0;
   json target = nullptr, distance = nullptr, route = json::array();
 
   explicit Impl(rclcpp::Node::SharedPtr n) : node(n) {
@@ -65,9 +67,15 @@ struct Navigation::Impl {
         "/amcl_pose", rclcpp::QoS(1), [this](Pose::ConstSharedPtr msg) {
           if (waitingPose && msg->header.frame_id == "map" &&
               rclcpp::Time(msg->header.stamp).nanoseconds() >= poseStamp) {
+            const auto& p = msg->pose.pose;
+            const auto& q = p.orientation;
+            const auto angle = std::atan2(2 * (q.w*q.z + q.x*q.y), 1 - 2 * (q.y*q.y + q.z*q.z));
+            // A queued AMCL update from the old pose must not unlock goals.
+            if (autoSeed && !(std::hypot(p.position.x - seedX, p.position.y - seedY) < .30 &&
+                              std::abs(std::remainder(angle - seedYaw, 2*M_PI)) < .26)) return;
             localized = true;
             waitingPose = false;
-            status = "已收到定位更新，请核对位置";
+            status = autoSeed ? "自动定位成功，请核对激光点与墙线" : "已收到定位更新，请核对位置";
           }
         });
     odom = node->create_subscription<Odom>(
@@ -172,6 +180,15 @@ bool Navigation::hasServer() const { return enabled() && impl->nav2.active(); }
 bool Navigation::stopping() const { return impl->odometry.stopping() || impl->nav2.stopping(); }
 bool Navigation::busy() const { return !impl->owner.empty(); }
 
+bool Navigation::ready() const { return impl->ready && impl->hasOdom(); }
+bool Navigation::localized() const { return impl->localized; }
+bool Navigation::waitingPose() const { return impl->waitingPose; }
+const std::string& Navigation::mapFile() const { return impl->file; }
+void Navigation::invalidatePose() {
+  impl->waitingPose = impl->localized = false;
+  impl->status.clear();
+}
+
 void Navigation::cancel() {
   if (!busy() || impl->cancellingNow()) return;
   impl->cancelling = Clock::now();
@@ -238,7 +255,8 @@ std::string Navigation::tick(bool scan, bool chassis, bool grid, bool transform)
   return "";
 }
 
-std::string Navigation::setPose(double x, double y, double yaw, const std::string& owner) {
+std::string Navigation::setPose(double x, double y, double yaw, const std::string& owner,
+                                bool automatic) {
   auto& n = *impl;
   if (!n.ready || busy()) return "Nav2 未就绪或已有目标";
   geometry_msgs::msg::PoseStamped msg;
@@ -253,8 +271,12 @@ std::string Navigation::setPose(double x, double y, double yaw, const std::strin
     Pose init;
     init.header = msg.header;
     init.pose.pose = msg.pose;
-    init.pose.covariance[0] = init.pose.covariance[7] = 0.25;
-    init.pose.covariance[35] = 0.0685;
+    n.autoSeed = automatic;
+    n.seedX = x;
+    n.seedY = y;
+    n.seedYaw = yaw;
+    init.pose.covariance[0] = init.pose.covariance[7] = automatic ? 0.04 : 0.25;
+    init.pose.covariance[35] = automatic ? 0.03 : 0.0685;
     n.localized = false;
     n.waitingPose = true;
     n.nextUpdate = n.requested + 400ms;

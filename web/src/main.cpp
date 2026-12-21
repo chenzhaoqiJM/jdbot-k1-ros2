@@ -20,6 +20,7 @@
 #include <utility>
 
 #include "http.hpp"
+#include "localization.hpp"
 #include "map_library.hpp"
 #include "navigation.hpp"
 #include "network.hpp"
@@ -171,6 +172,7 @@ class Robot {
 
   Process chassis, lidar, slam, saver;
   Navigation nav{node};
+  Localization localization{nav};
   Network network;
   Clock::time_point nextBrake{};
   MapRenderer renderer;
@@ -211,6 +213,7 @@ class Robot {
       return {200, "{}"};
     }
     if (network.busy()) return error("切换网络期间禁止移动");
+    if (localization.active() || nav.waitingPose()) return error("定位期间请保持静止");
     if (nav.busy() || nav.stopping()) return error("请先取消导航目标");
     const double speed = message.value("linear", linear.initial);
     const double turn = message.value("angular", angular.initial);
@@ -240,6 +243,7 @@ class Robot {
   void stopSession(const std::string& reason) {
     brake();
     renderer.reset();
+    localization.reset();
     nav.shutdown();
     navGrid.reset();
     mapping = false;
@@ -270,6 +274,7 @@ class Robot {
     lastScan = lastMap = {};
     started = Clock::now();
     mapping = key.empty();
+    if (!mapping) localization.start(nav.mapFile());
     return {200, "{}"};
   }
 
@@ -329,6 +334,8 @@ class Robot {
         stopSession("导航雷达已退出或数据超时");
       else if (!reason.empty())
         stopSession(reason);
+      else
+        localization.tick(navGrid, scan, tf, node->now().nanoseconds());
     }
     if (mapping) {
       if (lidarDone || slamDone)
@@ -384,6 +391,8 @@ class Robot {
         }
       }
     }
+    auto navigation = nav.state();
+    navigation["localization"] = localization.state();
     json s = {{"stamp", millis()},
               {"online", online()},
               {"switching", network.busy()},
@@ -392,7 +401,7 @@ class Robot {
               {"w", w},
               {"mapping", mapping},
               {"stopping", lidar.stopping() || slam.stopping() || nav.stopping()},
-              {"nav", nav.state()},
+              {"nav", std::move(navigation)},
               {"scan", scanning()},
               {"slam", slam.active()},
               {"ready", ready()},
@@ -427,7 +436,9 @@ class Robot {
           pose("base_footprint").is_null())
         return error("定位或页面数据已失效，请重新确认");
     }
+    if (goal && localization.active()) return error("请等待定位完成");
     auto reason = nav.setPose(x, y, angle, owner);
+    if (!goal && reason.empty()) localization.manual();
     if (!reason.empty()) return error(reason);
     return {200, "{}"};
   }
@@ -466,6 +477,17 @@ class Robot {
         const auto key = message.at("map").get<std::string>();
         if (key.empty()) return error("请选择地图");
         return begin(key, message.value("params", Navigation::defaultParams));
+      }
+      if (path == "/nav/relocalize") {
+        const auto stamp = message.at("stamp").get<int64_t>();
+        if (!navGrid || !nav.enabled() || !online() || !scanning() || driveUntil ||
+            stamp <= barrier || stamp > millis() || millis() - stamp > 1200 ||
+            message.at("rev").get<int>() != revision)
+          return error("请停车并等待当前地图和传感器就绪");
+        const auto reason = localization.retry();
+        if (!reason.empty()) return error(reason);
+        brake();
+        return {200, "{}"};
       }
       if (path == "/nav/initial" || path == "/nav/goal")
         return locate(message, path == "/nav/goal");
@@ -520,6 +542,7 @@ class Robot {
                                                 v = msg->twist.twist.linear.x;
                                                 w = msg->twist.twist.angular.z;
                                                 network.feedback(v, w);
+                                                localization.feedback(v, w);
                                               });
     scanSub = node->create_subscription<Scan>(
         "/scan", rclcpp::SensorDataQoS(), [this](Scan::ConstSharedPtr msg) {

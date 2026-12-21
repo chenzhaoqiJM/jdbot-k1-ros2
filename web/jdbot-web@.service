@@ -6,6 +6,7 @@ RequiresMountsFor=/home/%i/jdbot_ws
 [Service]
 Type=exec
 User=%i
+Environment=JDBOT_LOOPBACK_UDP=1
 WorkingDirectory=/home/%i/jdbot_ws
 # Allow USB enumeration without blocking the Web UI indefinitely.
 ExecStartPre=-/usr/bin/udevadm wait --timeout=15 /dev/ttyACM0

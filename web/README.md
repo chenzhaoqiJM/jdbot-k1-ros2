@@ -89,10 +89,20 @@ systemctl is-enabled jdbot-web@pipro2.service
 
 1. 如果正在建图，先保存地图并停止建图。点击「导航控制台」，选择地图。列表先显示 `~/jdbot_ws/maps/` 中的地图，再显示已安装的 `jdbot_navigation/map/` 地图。列表只识别文件名由英文字母、数字、下划线和短横线组成的 YAML，图像需存在于同一目录。外部复制地图后可点击「刷新」。
 2. 在「导航参数文件」中选择 `jdbot_diff_mppi_theta.yaml`（默认 MPPI + Theta*）、`jdbot_diff_mppi_smac.yaml`（MPPI + Smac 2D）、`jdbot_diff_dev.yaml` 或 `jdbot_diff_rpp.yaml`，点击「启动导航」。导航运行期间参数锁定，需停止导航后才能切换。服务打开雷达，收到 `/scan` 后运行 `ros2 launch cartographer_lidar_odometry lidar_odometry.launch.py`。收到有效的 `/odom` 后，启动 `web_nav.launch.xml`，它包含 `jdbot_navigation/lidar_nav2.launch.py`，将地图和参数文件的完整路径分别传给 `map` 和 `params`。轮式底盘仍使用 `/odom_base`，不发布里程计 TF。激光里程计发布 `odom → base_footprint`，AMCL 发布 `map → odom`。
-3. 等待地图和导航就绪，点击「初始位姿」。在地图空闲区域按下小车的实际位置，向车头方向拖动，松开后点击「确认初始位姿」。单击的默认方向是地图正 X 轴。选错位置可重新拖动或取消选点。网页向 `/initialpose` 发送位姿并等待新的 `/amcl_pose`。初始位置不能只凭默认坐标判断，请确认橙色激光点与地图中的墙壁等轮廓对齐。偏差明显时重新设置位置和朝向。
+3. **自动定位**。保持小车静止。页面会显示地图准备、三帧匹配、等待 AMCL 确认等进度。看到「自动定位成功」后，请核对蓝色箭头的位置、朝向和橙色激光点是否贴合地图墙线。定位不会下发导航目标。
+   - 搬动过小车、位置有误或提示「定位未通过」时，停稳后点击「重新定位」。已有目标须先取消。重新定位会使上一位置失效，直到再次获得确认。
+   - 若场地有对称走廊或环境变化大，可点「手动定位」，在地图空闲处按下小车实际位置，向车头方向拖动，再点「确认初始位姿」。单击的默认方向为地图正 X 轴，选错可重新拖动。手动确认会覆盖尚未交给 AMCL 的搜索结果。
 4. 点击「目标点」，同样拖动确定目标位置和到达朝向，点击「发送导航目标」才会调用 `/navigate_to_pose`。紫色线条表示 `/plan` 规划路径，绿色线条只显示当前目标的行驶轨迹。目标完成、取消或失败后清空轨迹，手动遥控不计入导航轨迹。页面显示剩余距离和完成、取消或失败状态。所选点落在地图外、未知区域或障碍物上时，请换一个位置。
 5. 执行目标期间保持发出目标的标签页可见。按空格、Esc、停车按钮或「取消目标并停车」可取消任务。隐藏或关闭该标签页会请求停车，超过 2.5 秒没有该标签页的心跳也会取消目标。取消操作超时将关闭导航服务。网页停止指令无法代替硬件急停。
 6. 「停止导航服务」退出 Nav2、激光里程计和雷达，保留底盘，之后可更换地图或重新建图。激光建图和导航不能同时运行。
+
+### 自动定位的实现与限制
+
+Web 在独立线程预载所选 YAML 和图像，用 [OFL 的三层全图匹配器](third_party/ofl/README.md) 独立匹配三帧新扫描。启动导航和请求重新定位时触发，成功后不持续跟踪。OFL 不发布 TF。AMCL 和激光里程计仍负责后续定位，Web 只向 AMCL 提交一次中位位姿。重新定位复用当前会话的地图缓存。退出导航会丢弃未完成的结果。
+
+- 轮速反馈须连续静止至少 0.6 秒。每帧至少 80 个有效点，使用 10 m 内的回波，按雷达 TF 转换到 `base_footprint`。候选分数比至少 1.05，墙面失配比例不超过 45%，候选及中位结果必须落在当前地图的已知空闲区。
+- 三帧相对中位位姿的偏差须在 10 cm 和 4° 内，角度跨越 ±180° 时按圆周计算。最多尝试六次匹配。导航就绪后整体超时 15 秒，AMCL 确认窗口最多 8 秒。自动结果还需新时间戳的 AMCL 位姿在 30 cm 和约 15° 范围内。地图到车身的坐标变换也须更新，并且与候选的偏差不能超过 15 cm 和 8°。未确认时禁止发送目标。
+- 高分不能排除相似环境的误匹配。请先选对地图，再核对扫描与墙线。地图太大、遮挡严重、雷达数据过期或缺少坐标变换时请按提示检查，必要时手动定位。
 
 **默认导航方案**　[MPPI + Theta*](../jdbot_navigation/config/jdbot_diff_mppi_theta.yaml) 为网页、未传 `params` 的 Web 请求和激光导航启动文件的默认配置。[MPPI + Smac 2D](../jdbot_navigation/config/jdbot_diff_mppi_smac.yaml) 仍可手动选择。两份文件互相独立，实际路径跟踪控制器均为 `nav2_mppi_controller::MPPIController`。默认方案使用 `nav2_theta_star_planner/ThetaStarPlanner`，全局地图为未知区边界增加膨胀代价。部分空旷直段更直，绕障转角可能更尖。见[两张地图的对照](../jdbot_navigation/experiments/theta_20261220/README.md)。
 
@@ -144,7 +154,7 @@ ros2 launch jdbot_navigation lidar_nav2.launch.py map:="$HOME/jdbot_ws/maps/room
 - 换热点后让控制设备和小车接入同一网络，重新打开 <http://pipro2-spacemitk1xmusepiproboard.local:8080/>。无需因 IP 变化重启服务。若热点或设备不支持 mDNS，可在热点的已连接设备列表查看小车 IPv4 地址，使用 `http://小车当前IP:8080/`。若热点启用了客户端隔离，需允许设备间通信。
 - 网页没有登录验证。同一子网内可访问服务的设备都能遥控小车、启动导航和管理地图。仅在可信网络使用，不要向公网映射端口，同一时间由一人操作。
 - 可选用 `JDBOT_BIND=127.0.0.1 ./run.sh` 只允许本机访问，或 `JDBOT_CLIENT=10.0.91.50 ./run.sh` 指定唯一的远端客户端。默认值为 `JDBOT_BIND=0.0.0.0`、`JDBOT_CLIENT=lan` 和 `JDBOT_PORT=8080`。可通过 `JDBOT_WS` 和 `JDBOT_MAPS` 指定工作区及地图目录。
-- 脚本默认 `ROS_DOMAIN_ID=73`、`ROS_LOCALHOST_ONLY=1`，ROS 数据留在车上。若需同机用 ROS CLI 查看话题，先在该终端导出相同变量。HTTP 访问独立于 ROS 发现。请勿同时运行多个遥控程序。
+- 手动运行默认 `ROS_DOMAIN_ID=73`、`ROS_LOCALHOST_ONLY=1`，同机 ROS CLI 可用这两个变量。车端 systemd 单元设置 `JDBOT_LOOPBACK_UDP=1`，用 [Fast DDS 配置](fastdds-loopback.xml) 仅允许 127.0.0.1 的 UDP 通信。此模式用接口白名单限制本机，显式关闭 Humble 的 `ROS_LOCALHOST_ONLY` 开关，避免它额外启用共享内存，解决 SSH 注销后共享内存被清理引起的底盘离线。无需改系统级登录设置。HTTP 访问独立于 ROS 发现。请勿同时运行多个遥控程序。
 
 ## 更新与编译
 
@@ -155,7 +165,7 @@ tar czf - . | ssh pipro2@pipro2-spacemitk1xmusepiproboard.local 'mkdir -p ~/jdbo
 scp ../jdbot_navigation/config/jdbot_diff_{rpp,mppi_theta,mppi_smac}.yaml pipro2@pipro2-spacemitk1xmusepiproboard.local:jdbot_ws/jdbot-k1-ros2/jdbot_navigation/config/
 ```
 
-远端准备好仓库 [安装说明](../installation.md) 中的驱动、Cartographer 和 Nav2，以及 `libevent-dev libminizip-dev libpng-dev nlohmann-json3-dev pkg-config libyaml-cpp-dev`、`nav2_theta_star_planner`、`nav2_msgs`、`rclcpp_action` 和 `launch_xml`。在已编译过其余机器人包的工作区执行以下命令。静态文件也会在构建时安装。
+远端准备好仓库 [安装说明](../installation.md) 中的驱动、Cartographer 和 Nav2，以及 `libopencv-dev libevent-dev libminizip-dev libpng-dev nlohmann-json3-dev pkg-config libyaml-cpp-dev`、`nav2_theta_star_planner`、`nav2_msgs`、`rclcpp_action` 和 `launch_xml`。在已编译过其余机器人包的工作区执行以下命令。使用支持 OpenMP 的 GCC 构建。仅引入 OFL 的 MIT 匹配库与地图加载器，无需另装 OFL 节点。静态文件也会在构建时安装。
 
 ```bash
 cd ~/jdbot_ws
@@ -173,4 +183,5 @@ colcon build --packages-select jdbot_navigation jdbot_web --cmake-args -DCMAKE_B
 source install/setup.bash
 /usr/bin/python3 jdbot-k1-ros2/web/test/smoke.py
 /usr/bin/python3 -B jdbot-k1-ros2/web/test/network_test.py
+/usr/bin/python3 -B jdbot-k1-ros2/web/test/auto_pose.py
 ```

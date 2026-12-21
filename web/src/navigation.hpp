@@ -20,11 +20,17 @@ class Navigation {
   bool stopping() const;
   bool hasServer() const;
   bool busy() const;
+  bool ready() const;
+  bool localized() const;
+  bool waitingPose() const;
+  const std::string& mapFile() const;
+  void invalidatePose();
   std::string tick(bool scan, bool chassis, bool grid, bool transform);
   void shutdown();
   void cancel();
   void heartbeat(const std::string& id);
-  std::string setPose(double x, double y, double yaw, const std::string& owner);
+  std::string setPose(double x, double y, double yaw, const std::string& owner,
+                      bool automatic = false);
   nlohmann::json state() const;
 
  private:

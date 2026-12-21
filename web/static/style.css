@@ -193,3 +193,12 @@ dialog::backdrop{background:#030912bb}
 @media(max-width:960px){.subtitle{display:none}header{gap:8px}.badges{gap:10px}}
 @media(max-width:760px){#network{height:36px;padding:0 9px;font-size:13px}}
 @media(max-width:370px){#manage svg,#network svg{display:none}#networkDialog{padding:16px}}
+
+#autoPose{margin:2px 0 12px;padding:10px 12px;background:#0f1b29;border:1px solid #2c4154;border-radius:12px}
+.autoRow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#poseLabel{font-size:14px;font-weight:600;color:#9ecaff}
+#poseLabel:before{content:"";display:inline-block;width:7px;height:7px;background:currentColor;border-radius:50%;margin:0 8px 2px 0}
+#autoPose:is([data-phase="success"],[data-phase="manual"]) #poseLabel{color:var(--teal)}
+#autoPose[data-phase="failed"] #poseLabel{color:#ffbd83}
+#relocalize{height:32px;padding:0 10px;font-size:13px}
+#poseMessage{color:#b4c5d6;font-size:13px;margin-top:6px}

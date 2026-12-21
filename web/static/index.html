@@ -73,9 +73,16 @@
           <option value="jdbot_diff_rpp.yaml" title="RPP + StraightPlanner">jdbot_diff_rpp.yaml</option>
         </select>
         <button class="primary" id="navToggle" disabled>启动导航</button>
+        <div id="autoPose" hidden>
+          <div class="autoRow">
+            <span id="poseLabel">自动定位</span>
+            <button id="relocalize" disabled>重新定位</button>
+          </div>
+          <div role="status" id="poseMessage"></div>
+        </div>
         <div id="navTools" hidden>
           <div class="picks">
-            <button id="initial" disabled>初始位姿</button>
+            <button id="initial" disabled>手动定位</button>
             <button id="goal" disabled>目标点</button>
           </div>
           <div id="guide" aria-live="polite"></div>

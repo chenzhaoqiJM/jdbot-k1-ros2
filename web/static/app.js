@@ -80,7 +80,7 @@ function drive() {
 
 function press(key) {
   if ($('library').open || $('networkDialog').open) return;
-  if (state.switching || state.nav?.busy || picking || busy || state.stopping) return;
+  if (state.switching || state.nav?.localization?.active || state.nav?.localization?.waiting || state.nav?.busy || picking || busy || state.stopping) return;
   if (!connected || !state.online || held.has(key) || document.hidden) return;
   // A spin replaces the previous direction; releasing it never resumes forward motion.
   if (held.has('KeyQ') || held.has('KeyE')) {
@@ -160,7 +160,8 @@ function update() {
   $('manage').disabled = s.switching || !connected || busy || loadingMaps || !!nav.busy || !!s.saving || !!s.stopping;
   if ($('library').open) mapLibrary.update();
   $('planLegend').hidden = !nav.map;
-  const locked = s.switching || nav.busy || !!picking || s.stopping;
+  const locating = nav.localization?.active || nav.localization?.waiting;
+  const locked = locating || s.switching || nav.busy || !!picking || s.stopping;
   badge('connection',connected,connected ? '已连接':'连接中断');
   badge('base',online,online ? '底盘在线':'底盘离线');
   badge('laser',connected && s.scan,connected && s.scan ? '雷达在线':s.mapping || nav.map ? '等待雷达':'雷达关闭');
@@ -184,9 +185,9 @@ function update() {
   say('issue',message || '');
   for (const b of buttons) b.disabled = !online || !!locked;
   for (const key of ['linear','angular']) $(key).disabled = !!nav.busy;
-  say('controlHint',nav.busy ? '导航由 Nav2 控制，空格或 ■ 取消目标' : '方向键移动，Q / E 原地左右转');
+  say('controlHint',locating ? '定位期间请保持小车静止' : nav.busy ? '导航由 Nav2 控制，空格或 ■ 取消目标' : '方向键移动，Q / E 原地左右转');
   $('stopHint').hidden = !!nav.busy;
-  say('motion',!online ? '未就绪' : nav.busy ? '自动导航中' : picking ? '地图选点中' : held.size ? '控制中' : '方向键可用');
+  say('motion',!online ? '未就绪' : locating ? '定位中' : nav.busy ? '自动导航中' : picking ? '地图选点中' : held.size ? '控制中' : '方向键可用');
   for (const key of ['v','w']) say(key,online ? s[key].toFixed(2) : '—');
   const pose = connected && s.pose;
   say('px',pose ? pose[0].toFixed(2) : '—');
@@ -368,6 +369,12 @@ $('navToggle').onclick = () => {
   if (state.nav.map) action('/nav/stop');
   else action('/nav/start',{map:$('maps').value, params:$('navParams').value});
 };
+$('relocalize').onclick = () => {
+  if (!state.grid || busy || $('relocalize').disabled) return;
+  clearPick();
+  trail = [];
+  action('/nav/relocalize',{rev:state.grid.rev,stamp:state.stamp});
+};
 for (const type of ['initial','goal']) {
   $(type).onclick = () => {
     halt();
@@ -430,13 +437,24 @@ function updateNavigation(n,online) {
   $('navToggle').disabled = state.switching || !!pending || (!active && (!online || !$('maps').value || loadingMaps));
   $('navToggle').classList.toggle('stop',active);
   say('navToggle',active ? '停止导航服务' : '启动导航');
+  const loc = n.localization || {};
+  const locating = loc.active || loc.waiting;
+  if (picking === 'goal' && (locating || !n.localized)) clearPick();
+  $('autoPose').hidden = !active || !!n.busy;
+  $('autoPose').dataset.phase = loc.phase || 'idle';
+  say('poseLabel',loc.phase === 'failed' ? '定位未通过' : loc.waiting ? '等待确认' :
+      loc.active ? '自动定位中' : n.localized ? (loc.phase === 'manual' ? '手动定位成功' : '自动定位成功') : '等待定位');
+  const hint = loc.active || loc.phase === 'failed' ? loc.message :
+    n.localized ? '核对橙色激光点与墙线。错位时请重新定位。' : n.status || '可重新定位，或手动设置位置和朝向。';
+  say('poseMessage',hint || '');
   $('navTools').hidden = !active;
   const canPick = online && n.ready && !n.busy && !pending && state.grid && raster?.g.rev === state.grid.rev;
-  $('initial').disabled = !canPick;
-  $('goal').disabled = !canPick || !n.localized || !state.pose;
+  $('relocalize').disabled = !canPick || !!locating || !!held.size;
+  $('initial').disabled = !canPick || !!loc.waiting;
+  $('goal').disabled = !canPick || locating || !n.localized || !state.pose;
   for (const type of ['initial','goal']) {
     $(type).classList.toggle('chosen',type===picking);
-    say(type,type===picking ? '取消选点' : type==='initial' ? '初始位姿' : '目标点');
+    say(type,type===picking ? '取消选点' : type==='initial' ? '手动定位' : '目标点');
   }
   const kind = picking==='initial' ? '初始位姿' : '目标点';
   $('pickGuide').hidden = !picking;
@@ -448,13 +466,15 @@ function updateNavigation(n,online) {
   $('cancelGoal').hidden = !n.busy;
   const stage = !active ? '等待选图' : !state.scan ? '等待雷达' : !n.odom ? '等待里程计' :
     !state.grid ? '加载地图' : !n.ready ? '等待 Nav2' : n.busy ? n.status :
-    !n.localized ? '设置初始位姿' : !state.pose ? '等待定位' : '导航就绪';
+    locating ? '定位中' : loc.phase === 'failed' ? '定位未通过' : !n.localized ? '设置初始位姿' : !state.pose ? '等待定位' : '导航就绪';
   const position = marker ? [marker.x,marker.y,marker.yaw] : n.target;
   say('guide',position ? 'X '+position[0].toFixed(2)+' m　Y '+position[1].toFixed(2)+' m　'+
     Math.round(position[2]*180/Math.PI)+'°' : picking ? '点击选择位置，拖动指定朝向，确认后生效。' :
     !n.ready ? stage : !n.localized ? '请标出小车在地图上的实际位置和朝向。' :
     '核对激光点与地图是否对齐，再选取目标点。');
-  $('navInfo').hidden = !active || !n.ready;
+  $('guide').hidden = !picking && !n.busy;
+  $('navInfo').hidden = !active || !n.ready || locating || loc.phase === 'failed' ||
+    (!n.busy && (!n.localized || !n.status || n.status.startsWith('自动定位成功') || n.status.startsWith('已收到定位更新')));
   say('navInfo', (n.status || stage)+(n.distance != null ? ' · 剩余 '+n.distance.toFixed(2)+' m' : ''));
   return navTab ? stage : '';
 }
@@ -505,12 +525,13 @@ async function poll() {
       autoFit = true;
     }
     if (goalOwner && !next.nav.busy && !busy && next.stamp > goalSubmitted) goalOwner = false;
+    if (next.nav.map && (!next.nav.localized || next.nav.localization?.active)) { next.pose = null; next.points = []; }
     if (next.nav.busy && held.size) halt();
     if (next.nav.busy || (next.grid?.rev !== state.grid?.rev && picking)) clearPick();
     state = next;
     received = performance.now();
     connected = true;
-    if (!state.online || state.switching) halt();
+    if (!state.online || state.switching || state.nav?.localization?.active || state.nav?.localization?.waiting) halt();
   } catch {
     connected = false;
     if (state.nav?.map) trail = [];
